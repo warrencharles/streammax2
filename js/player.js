@@ -10,7 +10,7 @@ let autoFallbackCount = 0;
 
 // Install Shaka polyfills early
 if (typeof window !== 'undefined' && window.shaka) {
-  try { window.shaka.polyfill.installAll(); } catch {}
+  try { window.shaka.polyfill.installAll(); } catch { }
 }
 
 async function openPrincePlayer(ch) {
@@ -178,9 +178,8 @@ function renderPlayerStreamPills() {
     const btn = document.createElement('button');
     btn.type = 'button';
     const active = i === ctx.index;
-    btn.className = `px-3 py-1 rounded-lg text-xs font-semibold transition ${
-      active ? 'bg-brand-500 text-white shadow' : 'bg-slate-800 text-slate-300 hover:text-white'
-    }`;
+    btn.className = `px-3 py-1 rounded-lg text-xs font-semibold transition ${active ? 'bg-brand-500 text-white shadow' : 'bg-slate-800 text-slate-300 hover:text-white'
+      }`;
     btn.textContent = s.label;
     btn.onclick = () => {
       autoFallbackCount = 0;
@@ -192,15 +191,15 @@ function renderPlayerStreamPills() {
 
 function teardownMedia() {
   if (hlsInstance) {
-    try { hlsInstance.destroy(); } catch {}
+    try { hlsInstance.destroy(); } catch { }
     hlsInstance = null;
   }
   if (mpegtsInstance) {
-    try { mpegtsInstance.destroy(); } catch {}
+    try { mpegtsInstance.destroy(); } catch { }
     mpegtsInstance = null;
   }
   if (shakaInstance) {
-    try { shakaInstance.destroy(); } catch {}
+    try { shakaInstance.destroy(); } catch { }
     shakaInstance = null;
   }
   const video = document.getElementById('videoEl');
@@ -302,7 +301,7 @@ async function playContextStream(index, forceProxy = false) {
                   u.searchParams.set('token', stream.token);
                   req.uris[0] = u.href;
                 }
-              } catch {}
+              } catch { }
             }
           });
         }
@@ -337,7 +336,7 @@ async function playContextStream(index, forceProxy = false) {
       xhrSetup: (xhr) => {
         if (stream.headers) {
           for (const [k, v] of Object.entries(stream.headers)) {
-            try { xhr.setRequestHeader(k, v); } catch {}
+            try { xhr.setRequestHeader(k, v); } catch { }
           }
         }
       }
@@ -368,7 +367,7 @@ async function playContextStream(index, forceProxy = false) {
       attemptPlay(video);
     };
     video.onerror = () => handleStreamFailure('offline', 'Native HLS playback failed.');
-  } 
+  }
   // ==================== MPEG-TS / FLV PLAYBACK ====================
   else if (isTsFlv && window.mpegts && mpegts.isSupported()) {
     mpegtsInstance = mpegts.createPlayer({ type: rawUrl.includes('.flv') ? 'flv' : 'mpegts', isLive: true, url });
@@ -399,7 +398,7 @@ function attemptPlay(video) {
 function manualPlayVideo() {
   const video = document.getElementById('videoEl');
   document.getElementById('tapToPlayOverlay').classList.add('hidden');
-  video.play().catch(() => {});
+  video.play().catch(() => { });
 }
 
 function unmuteVideo() {
@@ -420,7 +419,7 @@ function handleStreamFailure(reason, detail) {
     currentStream &&
     !currentStream._proxied &&
     window.location.protocol !== 'file:' &&
-    (reason === 'cors_or_network' || reason === 'cors_403' || reason === 'dash_error' || reason === 'dash_load_failed' || reason === 'offline')
+    (reason === 'cors_or_network' || reason === 'cors_403' || reason === 'dash_error' || reason === 'dash_load_failed')
   ) {
     showToast('Direct stream blocked — retrying via HTTPS proxy...', 'info');
     playContextStream(ctx.index, true);

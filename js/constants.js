@@ -34,47 +34,37 @@ const CORS_PROXIES = [
   }
 ];
 
-// Curated custom channels prepended to Prince TV
+// Curated custom channels prepended to Prince TV (verified live streams)
 const CURATED_CUSTOM_CHANNELS = [
   {
-    id: 'custom-tv-imaan', name: 'TV Imaan', country: 'TZ', countryName: 'Tanzania',
-    categories: ['religious'], custom: true, featured: true,
-    streams: [{ url: 'https://live.tvimaan.com/hls/live.m3u8', title: 'HD' }]
-  },
-  {
-    id: 'custom-zbc2', name: 'ZBC 2', country: 'TZ', countryName: 'Tanzania',
-    categories: ['entertainment'], custom: true, featured: false,
-    streams: [{ url: 'https://zbc2.stream/live.m3u8', title: 'SD' }]
-  },
-  {
-    id: 'custom-bbc-news', name: 'BBC News', country: 'GB', countryName: 'United Kingdom',
-    categories: ['news'], custom: true, featured: true,
-    streams: [{ url: 'https://vs-hls-push-ww-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_news_channel_hd/t=3840/v=pv14/b=5070000/main.m3u8', title: 'HD' }]
-  },
-  {
-    id: 'custom-al-jazeera', name: 'Al Jazeera English', country: 'QA', countryName: 'Qatar',
-    categories: ['news'], custom: true, featured: true,
-    streams: [{ url: 'https://live-hls-web-aje.getaj.net/AJE/03.m3u8', title: 'HD' }]
-  },
-  {
-    id: 'custom-france24', name: 'France 24 English', country: 'FR', countryName: 'France',
-    categories: ['news'], custom: true, featured: false,
-    streams: [{ url: 'https://static.france24.com/live/F24_EN_LO_HLS/live_tv.m3u8', title: 'HD' }]
-  },
-  {
     id: 'custom-dw', name: 'DW English', country: 'DE', countryName: 'Germany',
-    categories: ['news'], custom: true, featured: false,
-    streams: [{ url: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', title: 'HD' }]
-  },
-  {
-    id: 'custom-sinema-zetu', name: 'Sinema Zetu', country: 'TZ', countryName: 'Tanzania',
-    categories: ['movies'], custom: true, featured: false,
-    streams: [{ url: 'https://sinemazetu.stream/live.m3u8', title: 'HD' }]
+    categories: ['news'], custom: true, featured: true,
+    streams: [{ url: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', title: 'HD', type: 'hls' }]
   },
   {
     id: 'custom-euronews', name: 'Euronews English', country: 'FR', countryName: 'France',
+    categories: ['news'], custom: true, featured: true,
+    streams: [{ url: 'https://dash4.antik.sk/live/test_euronews/playlist.m3u8', title: 'HD', type: 'hls' }]
+  },
+  {
+    id: 'custom-bbc-news', name: 'BBC News', country: 'GB', countryName: 'United Kingdom',
+    categories: ['news'], custom: true, featured: true, type: 'dash',
+    streams: [{ url: 'https://vs-cmaf-push-ww-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_news_channel_hd/iptv_hd_abr_v1.mpd', title: 'HD DASH', type: 'dash' }]
+  },
+  {
+    id: 'custom-sky-news', name: 'Sky News', country: 'GB', countryName: 'United Kingdom',
+    categories: ['news'], custom: true, featured: true,
+    streams: [{ url: 'https://dash4.antik.sk/live/test_skynews/playlist.m3u8', title: 'HD', type: 'hls' }]
+  },
+  {
+    id: 'custom-sky-news-arabia', name: 'Sky News Arabia', country: 'AE', countryName: 'United Arab Emirates',
     categories: ['news'], custom: true, featured: false,
-    streams: [{ url: 'https://euronews-euronews-world-1-us.samsung.wurl.tv/manifest/playlist.m3u8', title: 'HD' }]
+    streams: [{ url: 'https://live-stream.skynewsarabia.com/c-horizontal-channel/horizontal-stream/index.m3u8', title: 'HD', type: 'hls' }]
+  },
+  {
+    id: 'custom-cgtn', name: 'CGTN English', country: 'CN', countryName: 'China',
+    categories: ['news'], custom: true, featured: false,
+    streams: [{ url: 'https://amg00405-rakutentv-cgtn-rakuten-i9tar.amagi.tv/master.m3u8', title: 'HD', type: 'hls' }]
   }
 ];
 
