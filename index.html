@@ -388,6 +388,15 @@
 
       <!-- Lower Controls Panel (Scrollable on Mobile) -->
       <div class="flex-1 overflow-y-auto p-3.5 space-y-3 bg-[#0b101d] safe-bottom">
+        <!-- Real Adaptive Quality Switcher (only shown when stream has 2+ real levels) -->
+        <div id="qualityPillsWrap" class="hidden space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Quality</span>
+            <span id="qualityActiveHint" class="text-[10px] text-slate-500 font-mono"></span>
+          </div>
+          <div id="qualityPills" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
         <!-- Stream Selector Pills -->
         <div id="streamPillsWrap" class="hidden space-y-1.5">
           <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Streams</div>
@@ -398,8 +407,12 @@
         <div
           class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 bg-slate-900/70 border border-slate-800/80 rounded-xl px-3 py-2">
           <span id="playerStreamStatus" class="truncate">Ready</span>
-          <span id="playerProtocolBadge"
-            class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px]">HLS</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span id="playerQualityBadge"
+              class="hidden px-2 py-0.5 rounded bg-brand-500/20 text-brand-300 font-mono font-semibold text-[10px]"></span>
+            <span id="playerProtocolBadge"
+              class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px]">HLS</span>
+          </div>
         </div>
       </div>
     </div>
@@ -505,7 +518,7 @@
   <script src="js/utils.js?v=4"></script>
   <script src="js/nowplaying.js?v=4"></script>
   <script src="js/guide.js?v=4"></script>
-  <script src="js/player.js?v=4"></script>
+  <script src="js/player.js?v=5"></script>
   <script src="js/prince.js?v=4"></script>
   <script src="js/fawa.js?v=4"></script>
   <script src="js/app.js?v=4"></script>
