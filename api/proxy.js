@@ -23,9 +23,11 @@ function setCorsHeaders(res) {
   res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Content-Type');
 }
 
-function rewriteHlsPlaylist(body, finalUrl, refParam) {
+function rewriteHlsPlaylist(body, finalUrl, refParam, uaParam) {
   const base = new URL(finalUrl);
-  const refSuffix = refParam ? `&ref=${encodeURIComponent(refParam)}` : '';
+  const extraParams =
+    (refParam ? `&ref=${encodeURIComponent(refParam)}` : '') +
+    (uaParam ? `&ua=${encodeURIComponent(uaParam)}` : '');
 
   return body.split('\n').map((line) => {
     const trimmed = line.trim();
@@ -36,7 +38,7 @@ function rewriteHlsPlaylist(body, finalUrl, refParam) {
       return line.replace(/URI="([^"]+)"/g, (_, uri) => {
         try {
           const abs = new URL(uri, base).href;
-          return `URI="/api/proxy?url=${encodeURIComponent(abs)}${refSuffix}"`;
+          return `URI="/api/proxy?url=${encodeURIComponent(abs)}${extraParams}"`;
         } catch {
           return `URI="${uri}"`;
         }
@@ -46,7 +48,7 @@ function rewriteHlsPlaylist(body, finalUrl, refParam) {
     // Rewrite media segment or sub-playlist URL lines
     try {
       const abs = new URL(trimmed, base).href;
-      return `/api/proxy?url=${encodeURIComponent(abs)}${refSuffix}`;
+      return `/api/proxy?url=${encodeURIComponent(abs)}${extraParams}`;
     } catch {
       return line;
     }
@@ -62,13 +64,14 @@ module.exports = async function handler(req, res) {
 
   const targetUrl = (req.query && (req.query.url || req.query.u)) || '';
   const refParam = (req.query && req.query.ref) || '';
+  const uaParam = (req.query && req.query.ua) || '';
 
   if (!targetUrl || !isAllowedUrl(targetUrl)) {
     return res.status(400).json({ error: 'Valid public http/https url parameter is required' });
   }
 
   const fetchHeaders = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    'User-Agent': uaParam || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
     Accept: '*/*'
   };
 
@@ -113,7 +116,7 @@ module.exports = async function handler(req, res) {
     if (looksLikeHls) {
       const text = await upstream.text();
       if (text.trimStart().startsWith('#EXTM3U')) {
-        const rewritten = rewriteHlsPlaylist(text, finalUrl, refParam);
+        const rewritten = rewriteHlsPlaylist(text, finalUrl, refParam, uaParam);
         res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         return res.status(200).send(rewritten);

@@ -9,12 +9,27 @@ let princeRenderedCount = 0;
 let princeChip = 'all'; // Featured is OFF by default
 let countryNamesMap = new Map();
 
+function scoreStream(s) {
+  const url = s.url || '';
+  let score = 0;
+  if (/^https:\/\//i.test(url)) score += 30;
+  // Penalize raw IP addresses (often unstable/dead home servers)
+  if (/^https?:\/\/\d{1,3}(\.\d{1,3}){3}/i.test(url)) score -= 25;
+  // Penalize rate-limited third-party proxies
+  if (/workers\.dev|vavoo\.to/i.test(url)) score -= 40;
+  // Penalize geo-blocked or non-24/7 streams
+  const labels = Array.isArray(s.labels) ? s.labels : [];
+  if (labels.some((l) => /geo-blocked/i.test(l))) score -= 20;
+  if (labels.some((l) => /not 24\/7/i.test(l))) score -= 10;
+  // Boost major reliable broadcast CDNs
+  if (/akamaized\.net|amagi\.tv|fastly\.net|cloudfront\.net|bozztv\.com|nhkworld\.jp|skynewsarabia\.com|antik\.sk|jmp2\.uk/i.test(url)) {
+    score += 20;
+  }
+  return score;
+}
+
 function sortStreamsHttpsFirst(streams) {
-  return [...streams].sort((a, b) => {
-    const aHttps = /^https:\/\//i.test(a.url) ? 0 : 1;
-    const bHttps = /^https:\/\//i.test(b.url) ? 0 : 1;
-    return aHttps - bHttps;
-  });
+  return [...streams].sort((a, b) => scoreStream(b) - scoreStream(a));
 }
 
 async function loadPrinceTV() {
@@ -69,7 +84,13 @@ async function loadPrinceTV() {
     }
   }
 
-  princeAllList = Array.from(princeMap.values());
+  princeAllList = Array.from(princeMap.values()).sort((a, b) => {
+    if (a.custom !== b.custom) return a.custom ? -1 : 1;
+    const scoreA = a.reliabilityScore ?? 0;
+    const scoreB = b.reliabilityScore ?? 0;
+    if (scoreB !== scoreA) return scoreB - scoreA;
+    return 0;
+  });
   const countBadge = document.getElementById('badgePrinceCount');
   if (countBadge) countBadge.textContent = princeAllList.length;
   populatePrinceSelects();
@@ -134,7 +155,10 @@ async function loadPrinceFromDirectWorker() {
     streamsByChannel.get(s.channel).push({
       url: s.url,
       title: s.quality || (s.url.startsWith('https://') ? 'HTTPS' : 'HTTP'),
-      type: s.url.includes('.mpd') ? 'dash' : 'hls'
+      type: s.url.includes('.mpd') ? 'dash' : 'hls',
+      referrer: s.referrer || s.http_referrer || '',
+      userAgent: s.user_agent || '',
+      labels: Array.isArray(s.labels) ? s.labels : []
     });
   }
 
@@ -143,6 +167,8 @@ async function loadPrinceFromDirectWorker() {
     if (!chStreams || !chStreams.length) continue;
     if (princeMap.has(ch.id)) continue;
 
+    const sortedStreams = sortStreamsHttpsFirst(chStreams);
+    const bestScore = scoreStream(sortedStreams[0]);
     const code = (ch.country || '').toUpperCase();
     princeMap.set(ch.id, {
       id: ch.id,
@@ -154,7 +180,8 @@ async function loadPrinceFromDirectWorker() {
       custom: false,
       featured: false,
       resolveUrl: false,
-      streams: sortStreamsHttpsFirst(chStreams)
+      reliabilityScore: bestScore,
+      streams: sortedStreams
     });
   }
 }

@@ -29,7 +29,9 @@ async function openPrincePlayer(ch) {
       type: s.type || ch.type || 'hls',
       drm: s.drm || null,
       token: s.token || null,
-      headers: s.headers || null
+      headers: s.headers || null,
+      referrer: s.referrer || '',
+      userAgent: s.userAgent || ''
     })),
     index: 0,
     isEmbed: false,
@@ -215,8 +217,11 @@ function teardownMedia() {
   }
 }
 
-function buildProxyUrl(targetUrl) {
-  return `/api/proxy?url=${encodeURIComponent(targetUrl)}`;
+function buildProxyUrl(targetUrl, referrer, userAgent) {
+  let u = `/api/proxy?url=${encodeURIComponent(targetUrl)}`;
+  if (referrer) u += `&ref=${encodeURIComponent(referrer)}`;
+  if (userAgent) u += `&ua=${encodeURIComponent(userAgent)}`;
+  return u;
 }
 
 async function playContextStream(index, forceProxy = false) {
@@ -234,11 +239,12 @@ async function playContextStream(index, forceProxy = false) {
   const rawUrl = stream.url;
   const isHttpsPage = window.location.protocol === 'https:';
   const isAlreadyProxied = rawUrl.includes('/api/proxy') || rawUrl.includes('/api/v1/stream/');
+  const requiresHeaderProxy = Boolean(stream.referrer || stream.userAgent);
   const needsProxy = !isAlreadyProxied && window.location.protocol !== 'file:' && (
-    forceProxy || (isHttpsPage && /^http:\/\//i.test(rawUrl))
+    forceProxy || requiresHeaderProxy || (isHttpsPage && /^http:\/\//i.test(rawUrl))
   );
 
-  const url = needsProxy ? buildProxyUrl(rawUrl) : rawUrl;
+  const url = needsProxy ? buildProxyUrl(rawUrl, stream.referrer, stream.userAgent) : rawUrl;
   stream._proxied = Boolean(needsProxy || isAlreadyProxied);
   teardownMedia();
 
