@@ -193,6 +193,8 @@
         </span>
       </div>
 
+      <div id="guideBanner" class="hidden text-xs text-slate-300 bg-slate-900/80 border border-slate-800 rounded-lg px-3 py-2"></div>
+
       <!-- Loading Skeleton -->
       <div id="princeLoader" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
         <div class="h-28 rounded-xl bg-slate-900/80 border border-slate-800/60 animate-pulse"></div>
@@ -288,6 +290,7 @@
           <div class="min-w-0">
             <h2 id="playerTitle" class="text-xs sm:text-sm font-bold text-white truncate">Channel</h2>
             <p id="playerSubtitle" class="text-[11px] text-slate-400 truncate">Live</p>
+            <div id="playerNowPlaying" class="hidden mt-1 text-[11px] space-y-0.5 max-w-md"></div>
           </div>
         </div>
 
@@ -500,6 +503,8 @@
   <!-- ==================== APPLICATION SCRIPTS ==================== -->
   <script src="js/constants.js?v=4"></script>
   <script src="js/utils.js?v=4"></script>
+  <script src="js/nowplaying.js?v=4"></script>
+  <script src="js/guide.js?v=4"></script>
   <script src="js/player.js?v=4"></script>
   <script src="js/prince.js?v=4"></script>
   <script src="js/fawa.js?v=4"></script>

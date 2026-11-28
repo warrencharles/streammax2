@@ -374,12 +374,21 @@ function applyPrinceFilters() {
 
     if (q) {
       const hay = `${ch.name} ${ch.countryName || ''} ${(ch.categories || []).join(' ')}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+      if (!hay.includes(q) && !guideMatches.has(ch.id)) return false;
     }
     return true;
   });
 
-  if (princeChip === 'recent') {
+  // channels airing the searched programme go first (live before upcoming)
+  if (q && guideMatches.size) {
+    const rank = (c) => { const m = guideMatches.get(c.id); return m ? (m.live ? 0 : 1) : 2; };
+    list.sort((a, b) => rank(a) - rank(b) || (guideMatches.get(a.id)?.start || 0) - (guideMatches.get(b.id)?.start || 0));
+  }
+
+  const guideRanked = Boolean(q && guideMatches.size);
+  if (guideRanked) {
+    // keep guide ranking
+  } else if (princeChip === 'recent') {
     list.sort((a, b) => recents.indexOf(a.id) - recents.indexOf(b.id));
   } else if (sort === 'name_asc') {
     list.sort((a, b) => a.name.localeCompare(b.name));
@@ -437,6 +446,7 @@ function renderPrinceChunk(size) {
             ${isDash ? 'DASH' : hasHttps ? 'HTTPS' : 'HTTP'}
           </span>
         </div>
+        ${guideCardLine(ch)}
       </div>
     `;
     frag.appendChild(card);

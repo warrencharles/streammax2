@@ -216,7 +216,7 @@ function onSearchInput(val) {
   const clearBtn = document.getElementById('btnClearSearch');
   if (clearBtn) clearBtn.classList.toggle('hidden', !searchQuery);
 
-  if (activeTab === 'prince') applyPrinceFilters();
+  if (activeTab === 'prince') { applyPrinceFilters(); scheduleGuideSearch(searchQuery); }
   else renderFawaContent();
 }
 

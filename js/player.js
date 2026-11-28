@@ -37,6 +37,7 @@ async function openPrincePlayer(ch) {
   };
 
   setupPlayerModalChrome();
+  startNowPlaying(ch);
 
   // If this channel needs dynamic stream resolution from /api/channels/:id/stream
   if (ch.resolveUrl || (!activePlayerContext.streams.length && ch.id)) {
@@ -398,6 +399,7 @@ async function playContextStream(index, forceProxy = false) {
       });
       hlsInstance = hls;
       hls.on(Hls.Events.MANIFEST_PARSED, () => { if (alive()) attemptPlay(video); });
+      hls.on(Hls.Events.FRAG_PARSING_METADATA, (_e, d) => { if (alive()) onStreamMetadata(d.samples); });
       hls.on(Hls.Events.ERROR, (_ev, data) => {
         if (!alive() || !data.fatal) return;
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
@@ -579,6 +581,7 @@ function tryNextStreamManual() {
 }
 
 function closePlayerModal() {
+  stopNowPlaying();
   teardownMedia();
   document.getElementById('playerModal').classList.add('hidden');
   document.body.style.overflow = '';

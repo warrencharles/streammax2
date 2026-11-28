@@ -37,6 +37,15 @@ Why many channels used to fail, and what fixed it:
 
 > `/api/proxy` and `/api/check` need to be deployed on Vercel. When running from `file://` the probe and proxy are skipped.
 
+## 📺 What's On Now (programme search + now/next)
+
+- **Search by programme or event:** type e.g. `arsenal`, `news` or `champions league` in the search box. Channels airing it *now* are listed first with a red **LIVE** tag and the programme title; ones starting within 6 hours show their start time. Channel-name matches still work as before.
+- **Now / Next in the player:** the player header shows the current and next programme with a progress bar, plus live track info (ID3) on streams that send it.
+- **Data source:** free XMLTV guides from epgshare01 (US, US sports, UK, South Africa, Kenya, Nigeria, Al Jazeera, India). Override with a Vercel env var `EPG_URL` (comma-separated `.xml` / `.xml.gz` URLs) to use your own guides.
+- **Matching:** guide channels are mapped to your loaded channels by id, then by name (HD/SD/TV ignored). A guide entry is never matched to a same-named channel from a different country.
+- Endpoints: `/api/guide?q=<text>&hours=6` (search) and `/api/epg?id=<id>&name=<name>` (now/next), both cached.
+- Only channels that exist in these guides can show programme info. Channels without guide data (many Tanzanian or niche channels) are searchable by name only.
+
 ## 📁 Project Structure
 
 ```
@@ -44,7 +53,10 @@ StreamMax/
 ├── index.html              # Main frontend UI with dual Prince TV & Fawa tabs
 ├── api/
 │   ├── proxy.js            # HTTPS/CORS/Referer stream proxy
-│   └── check.js            # Stream health probe
+│   ├── check.js            # Stream health probe
+│   ├── epg.js              # Now/next for one channel
+│   ├── guide.js            # Programme search (what's on now)
+│   └── _guide.js           # Shared XMLTV loader + cache
 ├── vercel.json             # Vercel deployment config & routing rewrites
 ├── package.json            # Dependencies & start scripts
 ├── .gitignore              # Git ignore rules
