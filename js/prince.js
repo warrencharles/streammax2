@@ -32,6 +32,131 @@ function sortStreamsHttpsFirst(streams) {
   return [...streams].sort((a, b) => scoreStream(b) - scoreStream(a));
 }
 
+
+// ==================== CHANNEL HEALTH (verified playability) ====================
+// Catalog entries (iptv-org style) are frequently dead. Every channel shown is probed
+// server-side (/api/check: manifest valid + first segment downloadable) and channels
+// where no stream works are hidden, instead of letting users click into errors.
+const HEALTH_KEY = 'ptv_health_v1';
+const HEALTH_TTL_OK = 30 * 60 * 1000;
+const HEALTH_TTL_DEAD = 15 * 60 * 1000;
+const PROBE_CONCURRENCY = 6;
+let healthCache = {};
+try { healthCache = JSON.parse(localStorage.getItem(HEALTH_KEY) || '{}'); } catch { healthCache = {}; }
+const probeQueue = [];
+const probeQueued = new Set();
+let probeActive = 0;
+let healthPersistTimer = null;
+
+function persistHealth() {
+  if (healthPersistTimer) return;
+  healthPersistTimer = setTimeout(() => {
+    healthPersistTimer = null;
+    const now = Date.now();
+    for (const id of Object.keys(healthCache)) {
+      if (now - healthCache[id].ts > HEALTH_TTL_OK * 4) delete healthCache[id];
+    }
+    try { localStorage.setItem(HEALTH_KEY, JSON.stringify(healthCache)); } catch { }
+  }, 1000);
+}
+
+function cachedHealth(id) {
+  const h = healthCache[id];
+  if (!h) return null;
+  const ttl = h.ok ? HEALTH_TTL_OK : HEALTH_TTL_DEAD;
+  return Date.now() - h.ts < ttl ? h : null;
+}
+
+// Called by the player too, so real playback results keep the catalog honest.
+function markChannelHealth(id, ok) {
+  const ch = princeMap.get(id);
+  if (!ch || ok === false) return; // one failed attempt is not proof; only the full probe hides channels
+  healthCache[id] = { ok: true, ts: Date.now(), streamIdx: healthCache[id] ? healthCache[id].streamIdx : 0 };
+  ch.health = 'ok';
+  persistHealth();
+}
+
+async function probeStream(s) {
+  const raw = s.rawUrl || s.url;
+  if (!raw) return false;
+  const q = `url=${encodeURIComponent(raw)}` +
+    (s.referrer ? `&ref=${encodeURIComponent(s.referrer)}` : '') +
+    (s.userAgent ? `&ua=${encodeURIComponent(s.userAgent)}` : '');
+  try {
+    const res = await fetch(`/api/check?${q}`, { signal: AbortSignal.timeout(25000) });
+    if (!res.ok) return null;            // checker unavailable -> unknown, never hide
+    const data = await res.json();
+    return Boolean(data.ok);
+  } catch {
+    return null;
+  }
+}
+
+async function probeChannel(ch) {
+  const streams = ch.streams.filter((s) => s.url);
+  if (!streams.length) return null;
+  let unknown = false;
+  for (let i = 0; i < Math.min(streams.length, 4); i++) {
+    const r = await probeStream(streams[i]);
+    if (r === true) {
+      // verified stream goes first so the player starts with a known-good source
+      streams[i].verified = true;
+      ch.streams = [streams[i], ...ch.streams.filter((x) => x !== streams[i])];
+      return true;
+    }
+    if (r === null) unknown = true;
+  }
+  return unknown ? null : false;
+}
+
+function applyHealthToUi(ch) {
+  const card = document.querySelector(`[data-channel-id="${CSS.escape(ch.id)}"]`);
+  if (ch.health === 'dead' && princeChip !== 'dead') {
+    if (card) card.remove();
+    updatePrinceStatus();
+  } else if (card) {
+    const dot = card.querySelector('[data-health-dot]');
+    if (dot) dot.className = `w-1.5 h-1.5 rounded-full ${ch.health === 'ok' ? 'bg-emerald-400' : 'bg-slate-600'}`;
+  }
+}
+
+function pumpProbeQueue() {
+  while (probeActive < PROBE_CONCURRENCY && probeQueue.length) {
+    const ch = probeQueue.shift();
+    probeActive++;
+    probeChannel(ch).then((ok) => {
+      if (ok === null) return;
+      ch.health = ok ? 'ok' : 'dead';
+      healthCache[ch.id] = { ok, ts: Date.now() };
+      persistHealth();
+      applyHealthToUi(ch);
+    }).catch(() => { }).finally(() => {
+      probeActive--;
+      probeQueued.delete(ch.id);
+      pumpProbeQueue();
+    });
+  }
+}
+
+function enqueueProbe(ch, priority = false) {
+  if (ch.resolveUrl || window.location.protocol === 'file:') return;
+  const cached = cachedHealth(ch.id);
+  if (cached) { ch.health = cached.ok ? 'ok' : 'dead'; return; }
+  if (probeQueued.has(ch.id)) return;
+  probeQueued.add(ch.id);
+  if (priority) probeQueue.unshift(ch); else probeQueue.push(ch);
+  pumpProbeQueue();
+}
+
+function updatePrinceStatus() {
+  const statusText = document.getElementById('princeStatusText');
+  if (!statusText) return;
+  const dead = princeAllList.filter((c) => c.health === 'dead').length;
+  const shown = princeChip === 'dead' ? princeFiltered.length : princeFiltered.filter((c) => c.health !== 'dead').length;
+  statusText.textContent = `Showing ${shown.toLocaleString()} of ${princeAllList.length.toLocaleString()} channels` +
+    (dead && princeChip !== 'dead' ? ` • ${dead.toLocaleString()} offline hidden` : '');
+}
+
 async function loadPrinceTV() {
   const loader = document.getElementById('princeLoader');
   const statusText = document.getElementById('princeStatusText');
@@ -91,6 +216,10 @@ async function loadPrinceTV() {
     if (scoreB !== scoreA) return scoreB - scoreA;
     return 0;
   });
+  for (const ch of princeAllList) {
+    const cached = cachedHealth(ch.id);
+    if (cached) ch.health = cached.ok ? 'ok' : 'dead';
+  }
   const countBadge = document.getElementById('badgePrinceCount');
   if (countBadge) countBadge.textContent = princeAllList.length;
   populatePrinceSelects();
@@ -232,6 +361,8 @@ function applyPrinceFilters() {
   }
 
   let list = princeAllList.filter((ch) => {
+    if (princeChip === 'dead') { if (ch.health !== 'dead') return false; }
+    else if (ch.health === 'dead') return false;
     if (country && ch.country !== country) return false;
     if (category && !(ch.categories || []).some((c) => c.toLowerCase() === category)) return false;
 
@@ -261,10 +392,7 @@ function applyPrinceFilters() {
   princeFiltered = list;
   princeRenderedCount = 0;
 
-  const statusText = document.getElementById('princeStatusText');
-  if (statusText) {
-    statusText.textContent = `Showing ${list.length.toLocaleString()} of ${princeAllList.length.toLocaleString()} channels`;
-  }
+  updatePrinceStatus();
 
   const grid = document.getElementById('gridPrince');
   if (grid) grid.innerHTML = '';
@@ -304,7 +432,7 @@ function renderPrinceChunk(size) {
       <div class="space-y-1 min-w-0">
         <h3 class="text-xs font-bold text-slate-100 group-hover:text-brand-400 truncate">${escapeHtml(ch.name)}</h3>
         <div class="flex items-center justify-between gap-1 text-[10px] text-slate-400">
-          <span class="truncate">${escapeHtml(ch.countryName || ch.country || 'Global')}</span>
+          <span class="truncate flex items-center gap-1.5"><span data-health-dot class="w-1.5 h-1.5 rounded-full ${ch.health === 'ok' ? 'bg-emerald-400' : 'bg-slate-600'}"></span>${escapeHtml(ch.countryName || ch.country || 'Global')}</span>
           <span class="px-1.5 py-0.5 rounded font-mono text-[9px] shrink-0 ${isDash ? 'bg-purple-500/20 text-purple-300 font-bold' : hasHttps ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}">
             ${isDash ? 'DASH' : hasHttps ? 'HTTPS' : 'HTTP'}
           </span>
@@ -316,6 +444,7 @@ function renderPrinceChunk(size) {
 
   grid.appendChild(frag);
   princeRenderedCount += slice.length;
+  for (const ch of slice) enqueueProbe(ch);
 }
 
 function setupInfiniteScroll() {

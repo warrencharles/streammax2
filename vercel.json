@@ -2,6 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "cleanUrls": true,
+  "functions": {
+    "api/proxy.js": { "maxDuration": 30 },
+    "api/check.js": { "maxDuration": 30 }
+  },
   "trailingSlash": false,
   "headers": [
     {

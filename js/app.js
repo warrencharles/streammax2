@@ -160,7 +160,8 @@ function renderChipsBar() {
       { id: 'custom', label: 'Custom', icon: 'fa-bolt' },
       { id: 'featured', label: 'Featured', icon: 'fa-fire' },
       { id: 'favorites', label: `Favorites (${favorites.size})`, icon: 'fa-star' },
-      { id: 'recent', label: 'Recent', icon: 'fa-clock-rotate-left' }
+      { id: 'recent', label: 'Recent', icon: 'fa-clock-rotate-left' },
+      { id: 'dead', label: 'Offline', icon: 'fa-ban' }
     ];
     for (const c of chips) {
       const btn = document.createElement('button');

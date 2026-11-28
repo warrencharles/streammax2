@@ -6,7 +6,6 @@ let hlsInstance = null;
 let mpegtsInstance = null;
 let shakaInstance = null;
 let activePlayerContext = null; // { type: 'prince'|'fawa', id, title, subtitle, streams: [{url, label, proxyUrl, type, drm, token}], index, isEmbed, slug }
-let autoFallbackCount = 0;
 
 // Install Shaka polyfills early
 if (typeof window !== 'undefined' && window.shaka) {
@@ -15,7 +14,6 @@ if (typeof window !== 'undefined' && window.shaka) {
 
 async function openPrincePlayer(ch) {
   addRecent(ch.id);
-  autoFallbackCount = 0;
 
   activePlayerContext = {
     type: 'prince',
@@ -85,7 +83,6 @@ async function resolveChannelStream(channelId) {
 }
 
 async function openFawaPlayer(match) {
-  autoFallbackCount = 0;
   activePlayerContext = {
     type: 'fawa',
     slug: match.slug,
@@ -184,37 +181,57 @@ function renderPlayerStreamPills() {
       }`;
     btn.textContent = s.label;
     btn.onclick = () => {
-      autoFallbackCount = 0;
+      ctx.tried = new Set();
       playContextStream(i);
     };
     container.appendChild(btn);
   });
 }
 
+// Every playback attempt gets a unique session id. Any callback that belongs to an
+// older attempt (destroyed HLS/Shaka instance, stale <video> handlers, old timers)
+// is ignored, which stops ghost errors from skipping healthy streams.
+let playSession = 0;
+let watchdogTimer = null;
+let stallTimer = null;
+let videoListeners = [];
+
+const STARTUP_TIMEOUT_MS = 20000;   // no first frame within this -> failover
+const MIDSTREAM_STALL_MS = 25000;   // frozen this long mid-stream -> failover
+
+function clearTimers() {
+  if (watchdogTimer) { clearTimeout(watchdogTimer); watchdogTimer = null; }
+  if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+}
+
+function removeVideoListeners() {
+  const video = document.getElementById('videoEl');
+  if (video) for (const [ev, fn] of videoListeners) video.removeEventListener(ev, fn);
+  videoListeners = [];
+  if (video) {
+    video.onerror = null;
+    video.onloadedmetadata = null;
+    video.oncanplay = null;
+  }
+}
+
 function teardownMedia() {
-  if (hlsInstance) {
-    try { hlsInstance.destroy(); } catch { }
-    hlsInstance = null;
-  }
-  if (mpegtsInstance) {
-    try { mpegtsInstance.destroy(); } catch { }
-    mpegtsInstance = null;
-  }
-  if (shakaInstance) {
-    try { shakaInstance.destroy(); } catch { }
-    shakaInstance = null;
-  }
+  playSession++; // invalidate every in-flight callback
+  clearTimers();
+  removeVideoListeners();
+
+  if (hlsInstance) { try { hlsInstance.destroy(); } catch { } hlsInstance = null; }
+  if (mpegtsInstance) { try { mpegtsInstance.destroy(); } catch { } mpegtsInstance = null; }
+  if (shakaInstance) { try { shakaInstance.destroy(); } catch { } shakaInstance = null; }
+
   const video = document.getElementById('videoEl');
   if (video) {
     video.pause();
     video.removeAttribute('src');
     video.load();
   }
-
   const iframe = document.getElementById('iframeEl');
-  if (iframe) {
-    iframe.src = 'about:blank';
-  }
+  if (iframe) iframe.src = 'about:blank';
 }
 
 function buildProxyUrl(targetUrl, referrer, userAgent) {
@@ -224,6 +241,14 @@ function buildProxyUrl(targetUrl, referrer, userAgent) {
   return u;
 }
 
+function streamKind(stream) {
+  const raw = stream.rawUrl || stream.url || '';
+  if (stream.type === 'dash' || /\.mpd(\?|$)/i.test(raw)) return 'dash';
+  if (/\.(ts|flv)(\?|$)/i.test(raw) && !/\.m3u8/i.test(raw)) return 'ts';
+  return 'hls';
+}
+
+// Starts one attempt. `forceProxy` is only set by the failover logic.
 async function playContextStream(index, forceProxy = false) {
   const ctx = activePlayerContext;
   if (!ctx || !ctx.streams[index]) return;
@@ -236,17 +261,25 @@ async function playContextStream(index, forceProxy = false) {
   }
 
   const stream = ctx.streams[index];
-  const rawUrl = stream.url;
+  const sourceUrl = stream.url || stream.rawUrl || '';
   const isHttpsPage = window.location.protocol === 'https:';
-  const isAlreadyProxied = rawUrl.includes('/api/proxy') || rawUrl.includes('/api/v1/stream/');
+  const isAlreadyProxied = sourceUrl.includes('/api/proxy') || sourceUrl.includes('/api/v1/stream/');
+  const canProxy = window.location.protocol !== 'file:';
   const requiresHeaderProxy = Boolean(stream.referrer || stream.userAgent);
-  const needsProxy = !isAlreadyProxied && window.location.protocol !== 'file:' && (
-    forceProxy || requiresHeaderProxy || (isHttpsPage && /^http:\/\//i.test(rawUrl))
+  const needsProxy = !isAlreadyProxied && canProxy && (
+    forceProxy || requiresHeaderProxy || (isHttpsPage && /^http:\/\//i.test(sourceUrl))
   );
 
-  const url = needsProxy ? buildProxyUrl(rawUrl, stream.referrer, stream.userAgent) : rawUrl;
+  const url = needsProxy ? buildProxyUrl(sourceUrl, stream.referrer, stream.userAgent) : sourceUrl;
   stream._proxied = Boolean(needsProxy || isAlreadyProxied);
-  teardownMedia();
+
+  ctx.tried = ctx.tried || new Set();
+  ctx.tried.add(`${index}:${stream._proxied ? 'p' : 'd'}`);
+
+  teardownMedia();            // bumps playSession
+  const sid = playSession;    // this attempt's id
+  const alive = () => sid === playSession && activePlayerContext === ctx;
+  const fail = (reason, detail) => { if (alive()) handleStreamFailure(reason, detail); };
 
   const video = document.getElementById('videoEl');
   const iframe = document.getElementById('iframeEl');
@@ -254,149 +287,166 @@ async function playContextStream(index, forceProxy = false) {
   iframe.classList.add('hidden');
   document.getElementById('playerError').classList.add('hidden');
   document.getElementById('tapToPlayOverlay').classList.add('hidden');
-  showPlayerLoading(needsProxy ? `Connecting via HTTPS proxy (${stream.label})...` : `Connecting to ${stream.label}...`);
+  showPlayerLoading(stream._proxied ? `Connecting via HTTPS proxy (${stream.label})...` : `Connecting to ${stream.label}...`);
 
-  const isDash = stream.type === 'dash' || /\.mpd(\?|$)/i.test(rawUrl);
-  const isTsFlv = !isDash && /\.(ts|flv)(\?|$)/i.test(rawUrl);
-  const isHls = !isDash && !isTsFlv;
+  const kind = streamKind(stream);
+  document.getElementById('playerStreamStatus').textContent =
+    `Playing ${stream.label} (${index + 1}/${ctx.streams.length})${stream._proxied ? ' • HTTPS Proxy' : ''}`;
+  document.getElementById('playerProtocolBadge').textContent = kind === 'dash'
+    ? (stream._proxied ? 'DASH PROXY' : 'DASH')
+    : (stream._proxied ? 'HTTPS PROXY' : (/^https:\/\//i.test(sourceUrl) ? 'HTTPS' : 'HTTP'));
 
-  document.getElementById('playerStreamStatus').textContent = `Playing ${stream.label} (${index + 1}/${ctx.streams.length})${needsProxy ? ' • HTTPS Proxy' : ''}`;
-  document.getElementById('playerProtocolBadge').textContent = isDash
-    ? (needsProxy ? 'DASH PROXY' : 'DASH')
-    : (needsProxy ? 'HTTPS PROXY' : (/^https:\/\//i.test(rawUrl) ? 'HTTPS' : 'HTTP'));
-
-  // Always start muted + playsInline so autoplay is never blocked
   video.muted = true;
   video.playsInline = true;
   document.getElementById('btnUnmute').classList.remove('hidden');
 
-  // ==================== DASH PLAYBACK (Shaka Player) ====================
-  if (isDash) {
-    if (window.shaka && shaka.Player.isBrowserSupported()) {
-      try {
-        shaka.polyfill.installAll();
-        shakaInstance = new shaka.Player(video);
-
-        const shakaConfig = {
-          manifest: {
-            dash: { ignoreMinBufferTime: true }
-          },
-          streaming: {
-            bufferingGoal: 2,
-            rebufferingGoal: 1,
-            bufferBehind: 10,
-            jumpLargeGaps: true,
-            retryParameters: { maxAttempts: 5, baseDelay: 200, backoffFactor: 2, timeout: 15000 }
-          }
-        };
-
-        // ClearKey DRM configuration
-        if (stream.drm) {
-          shakaConfig.drm = { clearKeys: stream.drm };
-        }
-
-        shakaInstance.configure(shakaConfig);
-
-        // Optional token injection
-        if (stream.token) {
-          shakaInstance.getNetworkingEngine().registerRequestFilter((type, req) => {
-            if (req.uris && req.uris.length) {
-              try {
-                const u = new URL(req.uris[0]);
-                if (!u.searchParams.has('token')) {
-                  u.searchParams.set('token', stream.token);
-                  req.uris[0] = u.href;
-                }
-              } catch { }
-            }
-          });
-        }
-
-        shakaInstance.addEventListener('error', (event) => {
-          console.error('Shaka player error:', event.detail);
-          const code = event.detail?.code;
-          if (code === 6001 || code === 6002) {
-            handleStreamFailure('drm_error', 'DRM ClearKey rejected. Check session token.');
-          } else {
-            handleStreamFailure('dash_error', event.detail?.message || 'DASH stream playback error');
-          }
-        });
-
-        await shakaInstance.load(url);
-        hidePlayerLoading();
-        attemptPlay(video);
-      } catch (err) {
-        handleStreamFailure('dash_load_failed', err.message || 'Shaka failed to load DASH stream');
-      }
-    } else {
-      handleStreamFailure('unsupported', 'This browser does not support MPEG-DASH / MediaSource.');
-    }
-  }
-  // ==================== HLS PLAYBACK (Hls.js) ====================
-  else if (isHls && window.Hls && Hls.isSupported()) {
-    hlsInstance = new Hls({
-      lowLatencyMode: true,
-      enableWorker: true,
-      manifestLoadingTimeOut: 12000,
-      levelLoadingTimeOut: 12000,
-      xhrSetup: (xhr) => {
-        if (stream.headers) {
-          for (const [k, v] of Object.entries(stream.headers)) {
-            try { xhr.setRequestHeader(k, v); } catch { }
-          }
-        }
-      }
-    });
-    hlsInstance.loadSource(url);
-    hlsInstance.attachMedia(video);
-
-    hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
-      hidePlayerLoading();
-      attemptPlay(video);
-    });
-
-    hlsInstance.on(Hls.Events.ERROR, (_ev, data) => {
-      if (!data.fatal) return;
-      if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-        hlsInstance.recoverMediaError();
-        return;
-      }
-      const code = data.response ? data.response.code : 0;
-      if (code === 403) handleStreamFailure('cors_403', 'Upstream CDN rejected the request (HTTP 403 / Referer required).');
-      else if (code === 404) handleStreamFailure('offline', 'Stream playlist returned HTTP 404 (Offline).');
-      else handleStreamFailure('cors_or_network', 'Network or CORS error while loading HLS stream.');
-    });
-  } else if (isHls && video.canPlayType('application/vnd.apple.mpegurl')) {
-    video.src = url;
-    video.onloadedmetadata = () => {
-      hidePlayerLoading();
-      attemptPlay(video);
-    };
-    video.onerror = () => handleStreamFailure('offline', 'Native HLS playback failed.');
-  }
-  // ==================== MPEG-TS / FLV PLAYBACK ====================
-  else if (isTsFlv && window.mpegts && mpegts.isSupported()) {
-    mpegtsInstance = mpegts.createPlayer({ type: rawUrl.includes('.flv') ? 'flv' : 'mpegts', isLive: true, url });
-    mpegtsInstance.attachMediaElement(video);
-    mpegtsInstance.load();
+  // ---- Real "is it playing?" detection (replaces trusting MANIFEST_PARSED) ----
+  const on = (ev, fn) => { video.addEventListener(ev, fn); videoListeners.push([ev, fn]); };
+  const markPlaying = () => {
+    if (!alive()) return;
+    clearTimers();
     hidePlayerLoading();
+    document.getElementById('playerError').classList.add('hidden');
+    if (ctx.channel) markChannelHealth(ctx.channel.id, true);
+  };
+  on('playing', markPlaying);
+  on('timeupdate', () => { if (alive() && stallTimer) { clearTimeout(stallTimer); stallTimer = null; } });
+  on('waiting', () => {
+    if (!alive() || stallTimer || watchdogTimer) return;
+    stallTimer = setTimeout(() => { stallTimer = null; fail('stalled', 'Stream froze and did not recover.'); }, MIDSTREAM_STALL_MS);
+  });
+  on('error', () => {
+    const code = video.error && video.error.code;
+    if (code === 3 && hlsInstance) return; // decode errors are handled by hls.js recovery
+    if (!hlsInstance && !shakaInstance && !mpegtsInstance && video.getAttribute('src')) {
+      fail('offline', 'Direct media playback failed.');
+    }
+  });
+  watchdogTimer = setTimeout(() => {
+    watchdogTimer = null;
+    if (alive() && video.paused && video.readyState < 3) fail('timeout', 'Stream did not start in time.');
+    else if (alive() && !video.paused && video.currentTime === 0 && video.readyState < 3) fail('timeout', 'Stream did not start in time.');
+  }, STARTUP_TIMEOUT_MS);
+
+  // ==================== DASH (Shaka) ====================
+  if (kind === 'dash') {
+    if (!(window.shaka && shaka.Player.isBrowserSupported())) {
+      return fail('unsupported', 'This browser does not support MPEG-DASH / MediaSource.');
+    }
+    try {
+      shaka.polyfill.installAll();
+      const player = new shaka.Player();
+      shakaInstance = player;
+      await player.attach(video);
+      if (!alive()) { try { player.destroy(); } catch { } return; }
+
+      const cfg = {
+        manifest: { dash: { ignoreMinBufferTime: true }, retryParameters: { maxAttempts: 3, baseDelay: 300, backoffFactor: 2, timeout: 15000 } },
+        streaming: {
+          bufferingGoal: 10, rebufferingGoal: 2, bufferBehind: 30, jumpLargeGaps: true, stallEnabled: true,
+          retryParameters: { maxAttempts: 4, baseDelay: 300, backoffFactor: 2, timeout: 15000 }
+        }
+      };
+      if (stream.drm) cfg.drm = { clearKeys: stream.drm };
+      player.configure(cfg);
+
+      if (stream.token) {
+        player.getNetworkingEngine().registerRequestFilter((_type, req) => {
+          try {
+            const u = new URL(req.uris[0]);
+            if (!u.searchParams.has('token')) { u.searchParams.set('token', stream.token); req.uris[0] = u.href; }
+          } catch { }
+        });
+      }
+
+      player.addEventListener('error', (event) => {
+        const d = event.detail || {};
+        console.error('Shaka error:', d);
+        if (d.severity !== undefined && d.severity !== 2) return; // only CRITICAL errors end playback
+        if (d.code === 6001 || d.code === 6002 || d.code === 6007) fail('drm_error', 'DRM ClearKey rejected. Check session token.');
+        else fail('dash_error', d.message || `DASH playback error ${d.code || ''}`);
+      });
+
+      await player.load(url);
+      if (!alive()) return;
+      attemptPlay(video);
+    } catch (err) {
+      fail('dash_load_failed', (err && err.message) || 'Shaka failed to load DASH stream');
+    }
+    return;
+  }
+
+  // ==================== HLS (hls.js / native) ====================
+  if (kind === 'hls') {
+    if (window.Hls && Hls.isSupported()) {
+      let mediaRecoveries = 0;
+      const hls = new Hls({
+        lowLatencyMode: false,
+        enableWorker: true,
+        liveSyncDurationCount: 3,
+        manifestLoadingTimeOut: 10000,
+        manifestLoadingMaxRetry: 2,
+        levelLoadingTimeOut: 10000,
+        levelLoadingMaxRetry: 3,
+        fragLoadingTimeOut: 15000,
+        fragLoadingMaxRetry: 3,
+        xhrSetup: (xhr) => {
+          if (stream.headers) {
+            for (const [k, v] of Object.entries(stream.headers)) { try { xhr.setRequestHeader(k, v); } catch { } }
+          }
+        }
+      });
+      hlsInstance = hls;
+      hls.on(Hls.Events.MANIFEST_PARSED, () => { if (alive()) attemptPlay(video); });
+      hls.on(Hls.Events.ERROR, (_ev, data) => {
+        if (!alive() || !data.fatal) return;
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          mediaRecoveries++;
+          if (mediaRecoveries === 2) { try { hls.swapAudioCodec(); } catch { } }
+          if (mediaRecoveries <= 3) { hls.recoverMediaError(); return; }
+          return fail('media_error', 'Stream codec could not be decoded.');
+        }
+        const code = data.response ? data.response.code : 0;
+        if (code === 403 || code === 401) fail('cors_403', 'Upstream CDN rejected the request (HTTP 403 / Referer required).');
+        else if (code === 404 || code === 410) fail('offline', `Stream returned HTTP ${code} (offline).`);
+        else fail('cors_or_network', 'Network or CORS error while loading HLS stream.');
+      });
+      hls.loadSource(url);
+      hls.attachMedia(video);
+      return;
+    }
+    if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = url;
+      video.onloadedmetadata = () => { if (alive()) attemptPlay(video); };
+      video.onerror = () => fail('offline', 'Native HLS playback failed.');
+      return;
+    }
+    return fail('unsupported', 'This browser cannot play HLS streams.');
+  }
+
+  // ==================== MPEG-TS / FLV ====================
+  if (window.mpegts && mpegts.isSupported()) {
+    const player = mpegts.createPlayer({ type: /\.flv/i.test(sourceUrl) ? 'flv' : 'mpegts', isLive: true, url });
+    mpegtsInstance = player;
+    player.attachMediaElement(video);
+    player.on(mpegts.Events.ERROR, () => fail('cors_or_network', 'MPEG-TS stream failed to load.'));
+    player.load();
     attemptPlay(video);
-    mpegtsInstance.on(mpegts.Events.ERROR, () => handleStreamFailure('offline', 'MPEG-TS stream failed to load.'));
   } else {
     video.src = url;
-    video.oncanplay = () => {
-      hidePlayerLoading();
-      attemptPlay(video);
-    };
-    video.onerror = () => handleStreamFailure('offline', 'Direct media playback failed.');
+    video.oncanplay = () => { if (alive()) attemptPlay(video); };
+    video.onerror = () => fail('offline', 'Direct media playback failed.');
   }
 }
 
 function attemptPlay(video) {
   const p = video.play();
   if (p && typeof p.catch === 'function') {
-    p.catch(() => {
+    p.catch((e) => {
+      // AbortError = we tore the element down on purpose; anything else = autoplay policy
+      if (e && e.name === 'AbortError') return;
       document.getElementById('tapToPlayOverlay').classList.remove('hidden');
+      hidePlayerLoading();
     });
   }
 }
@@ -414,47 +464,49 @@ function unmuteVideo() {
   document.getElementById('btnUnmute').classList.add('hidden');
 }
 
+// Failover order for each stream: direct -> HTTPS proxy -> next stream (wrapping).
+// Every stream is tried in both modes before the user ever sees an error.
 function handleStreamFailure(reason, detail) {
   const ctx = activePlayerContext;
   if (!ctx) return;
+  const stream = ctx.streams[ctx.index];
+  ctx.tried = ctx.tried || new Set();
+  const canProxy = window.location.protocol !== 'file:';
+  const failedKey = `${ctx.index}:${stream && stream._proxied ? 'p' : 'd'}`;
+  ctx.tried.add(failedKey);
+  if (ctx.channel) markChannelHealth(ctx.channel.id, false);
+  console.warn(`[player] ${ctx.title} stream ${ctx.index + 1} failed (${failedKey}): ${reason} — ${detail}`);
 
-  const currentStream = ctx.streams[ctx.index];
-
-  // Auto-retry direct HTTPS streams through the built-in Vercel /api/proxy if blocked by CORS or 403
-  if (
-    currentStream &&
-    !currentStream._proxied &&
-    window.location.protocol !== 'file:' &&
-    (reason === 'cors_or_network' || reason === 'cors_403' || reason === 'dash_error' || reason === 'dash_load_failed')
-  ) {
+  // 1) same stream through the proxy (skip when drm/token reason: proxy will not help)
+  if (stream && !stream._proxied && canProxy && reason !== 'drm_error' && !ctx.tried.has(`${ctx.index}:p`)) {
     showToast('Direct stream blocked — retrying via HTTPS proxy...', 'info');
     playContextStream(ctx.index, true);
     return;
   }
 
-  // Automatic fallback to next stream if available
-  if (ctx.index + 1 < ctx.streams.length && autoFallbackCount < 3) {
-    autoFallbackCount++;
-    showToast(`Stream ${ctx.index + 1} failed — trying ${ctx.streams[ctx.index + 1].label}...`, 'info');
-    playContextStream(ctx.index + 1);
-    return;
+  // 2) next untried stream, wrapping around
+  for (let step = 1; step <= ctx.streams.length; step++) {
+    const next = (ctx.index + step) % ctx.streams.length;
+    if (next === ctx.index) break;
+    if (!ctx.tried.has(`${next}:d`) && !ctx.tried.has(`${next}:p`)) {
+      showToast(`Stream ${ctx.index + 1} failed — trying ${ctx.streams[next].label}...`, 'info');
+      playContextStream(next);
+      return;
+    }
   }
 
+  // 3) everything failed
   teardownMedia();
   let title = 'Stream Playback Failed';
-  let msg = detail;
+  let msg = `${detail || 'All available sources for this channel failed.'} (tried ${ctx.streams.length} source${ctx.streams.length > 1 ? 's' : ''}, direct and via proxy)`;
 
   if (ctx.type === 'fawa' && !settings.fawaApiUrl) {
     title = 'Fawa CDN Requires Backend Proxy';
     msg = 'FawaNews stream servers block direct browser playback (Referer/Origin/Mixed Content). Connect your fawanews-api URL in Settings or copy the stream URL to play in VLC.';
-  } else if (reason === 'mixed_content') {
-    title = 'Blocked: HTTP Stream on HTTPS Page';
-    msg = 'Browsers block insecure http:// streams on https:// pages. Try an HTTPS Ready channel, connect your HTTPS API proxy, or copy the URL for VLC.';
-  } else if (reason === 'drm_error' || detail?.includes('No usable credentials') || detail?.includes('sessionToken')) {
+  } else if (reason === 'drm_error' || /No usable credentials|sessionToken/i.test(detail || '')) {
     title = 'Session Token Required for Premium Stream';
     msg = 'This channel (such as Azam Sports) requires a Prince TV session token. Go to Settings and paste your session token from princetv.online.';
   }
-
   showPlayerError(title, msg);
 }
 
@@ -513,7 +565,7 @@ function showPlayerError(title, desc) {
 
 function retryCurrentStream() {
   if (!activePlayerContext) return;
-  autoFallbackCount = 0;
+  activePlayerContext.tried = new Set();
   const s = activePlayerContext.streams[activePlayerContext.index];
   if (s) s._proxied = false;
   playContextStream(activePlayerContext.index, false);
@@ -521,6 +573,7 @@ function retryCurrentStream() {
 
 function tryNextStreamManual() {
   if (!activePlayerContext) return;
+  activePlayerContext.tried = new Set();
   const next = (activePlayerContext.index + 1) % activePlayerContext.streams.length;
   playContextStream(next);
 }

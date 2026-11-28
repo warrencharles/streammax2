@@ -21,16 +21,30 @@ A full-stack, responsive streaming web application for **Prince TV** (live globa
 
 ---
 
+## 🛠 Playback Reliability (v4)
+
+Why many channels used to fail, and what fixed it:
+
+| Root cause | Fix |
+|---|---|
+| Catalog contains many dead streams and nothing verified them | New `/api/check` probe (valid manifest + first segment downloads). Channels with no working stream are hidden (see the **Offline** chip). Results are cached for 15–30 min. Verified streams are moved to the front. |
+| Failover stopped after 3 streams and never wrapped | Every stream is now tried **direct, then via proxy**, then the next stream, until all are exhausted. |
+| Stale callbacks from a destroyed player (`video.onerror`, old HLS/Shaka events) skipped healthy streams | Each attempt has a session id; events from older attempts are ignored. |
+| "Manifest parsed" was treated as success, so frozen or black streams hung forever | Startup watchdog (20 s) and mid-stream stall watchdog (25 s) trigger failover. |
+| Proxy skipped playlists served with `text/plain` / `octet-stream` / no extension, so segments never got proxied | Proxy sniffs the body (`#EXTM3U`, `<MPD`) instead of trusting the content-type; HTML error pages return 502 so failover kicks in. |
+| hls.js media errors looped forever | Bounded recovery (3 tries, codec swap) then failover. |
+| Shaka fired non-critical errors as failures | Only CRITICAL errors fail a stream. |
+
+> `/api/proxy` and `/api/check` need to be deployed on Vercel. When running from `file://` the probe and proxy are skipped.
+
 ## 📁 Project Structure
 
 ```
 StreamMax/
 ├── index.html              # Main frontend UI with dual Prince TV & Fawa tabs
-├── server.js               # Prince TV Express API backend (catalog, resolver, proxy)
 ├── api/
-│   └── index.js            # Vercel Serverless Function entry point
-├── public/
-│   └── player.html         # Minimal standalone player for testing
+│   ├── proxy.js            # HTTPS/CORS/Referer stream proxy
+│   └── check.js            # Stream health probe
 ├── vercel.json             # Vercel deployment config & routing rewrites
 ├── package.json            # Dependencies & start scripts
 ├── .gitignore              # Git ignore rules
