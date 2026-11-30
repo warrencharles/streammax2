@@ -1,527 +1,293 @@
 <!DOCTYPE html>
-<html lang="en" class="dark h-full bg-[#090d16] text-slate-100">
+<html lang="en">
 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Prince TV &amp; Fawa Sports</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23f97316'/%3E%3Cpolygon points='25,18 25,46 47,32' fill='%23ffffff'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#f1f3f7">
+  <title>Prince TV</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 22'%3E%3Crect x='0' y='15' width='5' height='7' fill='%230e1a33'/%3E%3Crect x='7' y='10' width='5' height='12' fill='%230e1a33'/%3E%3Crect x='14' y='5' width='5' height='17' fill='%230e1a33'/%3E%3Crect x='21' y='0' width='5' height='22' fill='%232340f0'/%3E%3C/svg%3E">
 
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: {
-            surface: '#090d16',
-            card: '#111827',
-            brand: { 400: '#fb923c', 500: '#f97316', 600: '#ea580c' },
-            fawa: { 400: '#60a5fa', 500: '#3b82f6', 600: '#2563eb' }
-          },
-          fontFamily: {
-            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif']
-          }
-        }
-      }
-    };
-  </script>
-
-  <!-- Media Playback Engines (HLS.js, MPEG-TS, Shaka Player for DASH/ClearKey) -->
+  <!-- Media engines (HLS, MPEG-TS, DASH with ClearKey) -->
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/shaka-player@4.16.4/dist/shaka-player.compiled.js"></script>
-  <!-- Font Awesome Icons -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
-  <!-- Custom Stylesheet -->
-  <link rel="stylesheet" href="css/style.css?v=2">
+  <link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css?v=6">
 </head>
 
-<body
-  class="min-h-full bg-[#090d16] text-slate-100 font-sans antialiased flex flex-col selection:bg-brand-500 selection:text-white">
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.6l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17.4 6.6 20.3l1.1-6.1L3.2 10l6.1-.8z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v4.5h-4.5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.2v.3"/></symbol>
+    <symbol id="i-window" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5l9 7-9 7z"/><path d="M17 5v14"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-tv" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M9 21h6"/></symbol>
+  </defs>
+</svg>
 
-  <!-- ==================== STICKY HEADER ==================== -->
-  <header class="sticky top-0 z-30 glass-bar border-b border-slate-800/80 safe-top">
-    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 space-y-2.5">
+  <!-- ==================== MASTHEAD ==================== -->
+  <header class="masthead">
+    <div class="masthead-in">
+      <div class="mast-top">
+        <a class="brand" href="./" aria-label="Prince TV home">
+          <svg class="brand-mark" viewBox="0 0 26 22" aria-hidden="true">
+            <rect x="0" y="15" width="5" height="7" fill="#0e1a33" /><rect x="7" y="10" width="5" height="12" fill="#0e1a33" />
+            <rect x="14" y="5" width="5" height="17" fill="#0e1a33" /><rect x="21" y="0" width="5" height="22" fill="#2340f0" />
+          </svg>
+          <span class="brand-name">Prince<span>TV</span></span>
+        </a>
 
-      <!-- Row 1: Brand, Tabs, Utility Buttons -->
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div
-            class="w-9 h-9 rounded-xl bg-gradient-to-tr from-brand-600 to-amber-400 flex items-center justify-center shadow-lg shadow-brand-500/20 shrink-0">
-            <i class="fa-solid fa-play text-white text-sm"></i>
-          </div>
-          <div class="hidden md:block leading-tight">
-            <h1 class="text-base font-extrabold tracking-tight text-white">Prince <span class="text-brand-500">TV</span>
-            </h1>
-            <p class="text-[10px] text-slate-400 uppercase tracking-wider font-medium">Live TV &amp; Fawa Sports</p>
-          </div>
-
-          <!-- Tab Switcher -->
-          <nav class="flex items-center p-1 bg-slate-900/90 border border-slate-800 rounded-xl ml-1">
-            <button id="tabBtnPrince" type="button" onclick="switchTab('prince')"
-              class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-brand-500 text-white shadow">
-              <i class="fa-solid fa-tv text-xs"></i>
-              <span>Live TV</span>
-              <span id="badgePrinceCount"
-                class="hidden sm:inline-block px-1.5 py-0.5 text-[10px] rounded bg-black/30 font-mono">0</span>
-            </button>
-            <button id="tabBtnFawa" type="button" onclick="switchTab('fawa')"
-              class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-slate-400 hover:text-white">
-              <i class="fa-solid fa-futbol text-xs"></i>
-              <span>Fawa</span>
-              <span id="badgeFawaCount"
-                class="hidden sm:inline-block px-1.5 py-0.5 text-[10px] rounded bg-slate-800 font-mono">0</span>
-            </button>
-          </nav>
-        </div>
-
-        <!-- Right Controls -->
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" onclick="refreshActiveTab(true)" id="btnRefresh" title="Refresh"
-            class="w-9 h-9 sm:w-auto sm:px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-center gap-1.5 text-slate-300 hover:text-white text-xs font-medium active:scale-95 transition">
-            <i id="iconRefresh" class="fa-solid fa-arrows-rotate text-xs"></i>
-            <span class="hidden sm:inline">Refresh</span>
+        <nav class="tabs" role="tablist" aria-label="Sections">
+          <button id="tabBtnPrince" class="tab" role="tab" aria-selected="true" type="button" onclick="switchTab('prince')">
+            Channels <span id="badgePrinceCount" class="count hidden">0</span>
           </button>
-
-          <button id="btnMobileFilters" type="button" onclick="toggleMobileDrawer()" title="Filters"
-            class="sm:hidden w-9 h-9 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-center text-slate-300 relative active:scale-95 transition">
-            <i class="fa-solid fa-sliders text-xs"></i>
-            <span id="mobileFilterDot"
-              class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-brand-500"></span>
+          <button id="tabBtnFawa" class="tab" role="tab" aria-selected="false" type="button" onclick="switchTab('fawa')">
+            Matches <span id="badgeFawaCount" class="count hidden">0</span>
           </button>
+        </nav>
 
-          <button type="button" onclick="openSettingsModal()" title="Settings"
-            class="w-9 h-9 sm:w-auto sm:px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-center gap-1.5 text-slate-300 hover:text-white text-xs font-medium active:scale-95 transition">
-            <i class="fa-solid fa-gear text-xs"></i>
-            <span class="hidden sm:inline">Settings</span>
-          </button>
+        <div class="tools">
+          <button type="button" class="iconbtn" onclick="openSettingsModal()" title="Settings" aria-label="Settings"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg></button>
         </div>
       </div>
-
-      <!-- Row 2: Search + Desktop Dropdowns / Fawa Sub-tabs -->
-      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-        <div class="relative flex-1">
-          <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
-          <input id="searchInput" type="search" oninput="onSearchInput(this.value)"
-            placeholder="Search channels (e.g. Azam), countries, matches..."
-            class="w-full bg-slate-900/90 border border-slate-800 rounded-xl pl-9 pr-9 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500">
-          <button id="btnClearSearch" type="button" onclick="clearSearch()"
-            class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1">
-            <i class="fa-solid fa-xmark text-xs"></i>
-          </button>
-        </div>
-
-        <!-- Prince TV Desktop Selects -->
-        <div id="princeDesktopFilters" class="hidden sm:flex items-center gap-2">
-          <select id="selectCountry" onchange="applyPrinceFilters()"
-            class="bg-slate-900 border border-slate-800 text-slate-200 rounded-xl px-2.5 py-2 text-xs focus:outline-none focus:border-brand-500 max-w-[150px]">
-            <option value="">All Countries</option>
-          </select>
-          <select id="selectCategory" onchange="applyPrinceFilters()"
-            class="bg-slate-900 border border-slate-800 text-slate-200 rounded-xl px-2.5 py-2 text-xs focus:outline-none focus:border-brand-500 max-w-[150px]">
-            <option value="">All Categories</option>
-          </select>
-          <select id="selectSort" onchange="applyPrinceFilters()"
-            class="bg-slate-900 border border-slate-800 text-slate-200 rounded-xl px-2.5 py-2 text-xs focus:outline-none focus:border-brand-500">
-            <option value="default">Default Order</option>
-            <option value="name_asc">Name (A-Z)</option>
-            <option value="name_desc">Name (Z-A)</option>
-            <option value="country">Country</option>
-          </select>
-        </div>
-
-        <!-- Fawa Sub-tabs (Matches / News) -->
-        <div id="fawaSubTabs"
-          class="hidden items-center bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs shrink-0 self-start sm:self-auto">
-          <button id="btnFawaMatches" type="button" onclick="setFawaSubTab('matches')"
-            class="px-3 py-1 rounded-lg font-semibold bg-slate-800 text-white">Matches</button>
-          <button id="btnFawaNews" type="button" onclick="setFawaSubTab('news')"
-            class="px-3 py-1 rounded-lg font-semibold text-slate-400 hover:text-white">News</button>
-        </div>
-      </div>
-
-      <!-- Row 3: Quick Filter Chips -->
-      <div id="chipsBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
     </div>
   </header>
 
-  <!-- Mobile Filter Drawer (Prince TV) -->
-  <div id="mobileDrawer" class="hidden sm:hidden bg-slate-900/95 border-b border-slate-800 px-4 py-3 space-y-3">
-    <div class="flex items-center justify-between">
-      <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Channel Filters</span>
-      <button type="button" onclick="toggleMobileDrawer()" class="text-slate-400 hover:text-white p-1">
-        <i class="fa-solid fa-xmark"></i>
-      </button>
+  <main class="main">
+    <!-- ==================== CONTROLS ==================== -->
+    <div class="searchrow">
+      <div class="search">
+        <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="searchInput" type="search" oninput="onSearchInput(this.value)" autocomplete="off"
+          placeholder="Search channels or programmes" aria-label="Search">
+        <button id="btnClearSearch" type="button" class="clear hidden" onclick="clearSearch()" aria-label="Clear search"><svg class="ic sm" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+
+      <div id="princeDesktopFilters" class="filters">
+        <label class="select"><span class="sr-only">Country</span>
+          <select id="selectCountry" onchange="applyPrinceFilters()"><option value="">All countries</option></select></label>
+        <label class="select"><span class="sr-only">Category</span>
+          <select id="selectCategory" onchange="applyPrinceFilters()"><option value="">All categories</option></select></label>
+        <label class="select"><span class="sr-only">Order</span>
+          <select id="selectSort" onchange="applyPrinceFilters()">
+            <option value="default">Best first</option>
+            <option value="name_asc">Name A to Z</option>
+            <option value="name_desc">Name Z to A</option>
+            <option value="country">Country</option>
+          </select></label>
+      </div>
+
+      <div id="fawaSubTabs" class="subtabs hidden" role="group" aria-label="Matches or news">
+        <button id="btnFawaMatches" type="button" aria-pressed="true" onclick="setFawaSubTab('matches')">Matches</button>
+        <button id="btnFawaNews" type="button" aria-pressed="false" onclick="setFawaSubTab('news')">News</button>
+      </div>
     </div>
-    <div class="grid grid-cols-1 gap-2.5">
-      <select id="selectCountryMobile" onchange="syncMobileFilter('country', this.value)"
-        class="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl px-3 py-2 text-xs">
-        <option value="">All Countries</option>
-      </select>
-      <select id="selectCategoryMobile" onchange="syncMobileFilter('category', this.value)"
-        class="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl px-3 py-2 text-xs">
-        <option value="">All Categories</option>
-      </select>
-      <select id="selectSortMobile" onchange="syncMobileFilter('sort', this.value)"
-        class="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl px-3 py-2 text-xs">
-        <option value="default">Default Order</option>
-        <option value="name_asc">Name (A-Z)</option>
-        <option value="name_desc">Name (Z-A)</option>
-        <option value="country">Country</option>
-      </select>
-    </div>
-  </div>
+    <div id="chipsBar" class="views noscroll" role="group" aria-label="Views"></div>
 
-  <!-- Toast Container -->
-  <div id="toastContainer"
-    class="fixed bottom-4 right-4 left-4 sm:left-auto z-[70] flex flex-col items-center sm:items-end gap-2 pointer-events-none">
-  </div>
-
-  <!-- ==================== MAIN CONTENT ==================== -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 pb-16">
-
-    <!-- PRINCE TV SECTION -->
-    <section id="sectionPrince" class="space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 px-0.5">
-        <span id="princeStatusText">Loading live channels...</span>
-        <span id="princeModeBadge"
-          class="px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-[11px] font-medium text-brand-400">
-          Direct Upstream
-        </span>
-      </div>
-
-      <div id="guideBanner" class="hidden text-xs text-slate-300 bg-slate-900/80 border border-slate-800 rounded-lg px-3 py-2"></div>
-
-      <!-- Loading Skeleton -->
-      <div id="princeLoader" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
-        <div class="h-28 rounded-xl bg-slate-900/80 border border-slate-800/60 animate-pulse"></div>
-        <div class="h-28 rounded-xl bg-slate-900/80 border border-slate-800/60 animate-pulse"></div>
-        <div class="h-28 rounded-xl bg-slate-900/80 border border-slate-800/60 animate-pulse"></div>
-        <div class="h-28 rounded-xl bg-slate-900/80 border border-slate-800/60 animate-pulse"></div>
-        <div class="h-28 rounded-xl bg-slate-900/80 border border-slate-800/60 animate-pulse hidden sm:block"></div>
-        <div class="h-28 rounded-xl bg-slate-900/80 border border-slate-800/60 animate-pulse hidden md:block"></div>
-      </div>
-
-      <!-- Channel Grid (Delegated Clicks) -->
-      <div id="gridPrince"
-        class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 sm:gap-3.5"></div>
-
-      <!-- Infinite Scroll Sentinel -->
-      <div id="scrollSentinel" class="h-10 flex items-center justify-center">
-        <span id="sentinelSpinner" class="hidden text-xs text-slate-500 flex items-center gap-2">
-          <i class="fa-solid fa-spinner animate-spin text-brand-500"></i> Loading more...
-        </span>
-      </div>
-
-      <!-- Prince Empty State -->
-      <div id="princeEmpty"
-        class="hidden bg-slate-900/60 border border-slate-800 rounded-2xl p-10 text-center max-w-md mx-auto my-8 space-y-3">
-        <i class="fa-solid fa-tv text-2xl text-slate-600"></i>
-        <h3 class="text-sm font-bold text-white">No Channels Match</h3>
-        <p class="text-xs text-slate-400">Try clearing your search or switching back to All Channels.</p>
-        <button type="button" onclick="resetPrinceFilters()"
-          class="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold">
-          Reset Filters
+    <!-- ==================== CHANNELS ==================== -->
+    <section id="sectionPrince">
+      <div class="statusline">
+        <span id="princeStatusText">Loading channels</span>
+        <button type="button" id="btnWorkingOnly" class="switch" role="switch" aria-checked="true" onclick="toggleWorkingOnly()">
+          <span class="track"></span><span>Only working</span>
         </button>
+        <button type="button" id="btnRefresh" class="iconbtn" onclick="refreshActiveTab(true)" title="Refresh" aria-label="Refresh">
+          <svg id="iconRefresh" class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+        <span id="princeModeBadge" class="mode"></span>
+      </div>
+      <div id="verifyMeter" class="meter done" aria-hidden="true"></div>
+      <div id="guideBanner" class="note hidden"></div>
+
+      <div id="princeLoader" class="lineup skeleton" aria-hidden="true">
+        <div class="row"><div class="bone logo"></div><div style="display:grid;gap:8px"><div class="bone" style="width:55%;height:16px"></div><div class="bone" style="width:35%"></div></div><div></div></div><div class="row"><div class="bone logo"></div><div style="display:grid;gap:8px"><div class="bone" style="width:55%;height:16px"></div><div class="bone" style="width:35%"></div></div><div></div></div><div class="row"><div class="bone logo"></div><div style="display:grid;gap:8px"><div class="bone" style="width:55%;height:16px"></div><div class="bone" style="width:35%"></div></div><div></div></div><div class="row"><div class="bone logo"></div><div style="display:grid;gap:8px"><div class="bone" style="width:55%;height:16px"></div><div class="bone" style="width:35%"></div></div><div></div></div><div class="row"><div class="bone logo"></div><div style="display:grid;gap:8px"><div class="bone" style="width:55%;height:16px"></div><div class="bone" style="width:35%"></div></div><div></div></div><div class="row"><div class="bone logo"></div><div style="display:grid;gap:8px"><div class="bone" style="width:55%;height:16px"></div><div class="bone" style="width:35%"></div></div><div></div></div><div class="row"><div class="bone logo"></div><div style="display:grid;gap:8px"><div class="bone" style="width:55%;height:16px"></div><div class="bone" style="width:35%"></div></div><div></div></div><div class="row"><div class="bone logo"></div><div style="display:grid;gap:8px"><div class="bone" style="width:55%;height:16px"></div><div class="bone" style="width:35%"></div></div><div></div></div>
+      </div>
+
+      <div id="gridPrince" class="lineup"></div>
+      <div id="scrollSentinel" class="sentinel"><span id="sentinelSpinner" class="hidden">Loading more channels</span></div>
+
+      <div id="princeEmpty" class="empty hidden">
+        <svg class="ic" style="width:32px;height:32px;color:var(--ink-3)" aria-hidden="true"><use href="#i-tv"/></svg>
+        <h3>No channels match</h3>
+        <p>Clear the search or filters. If Only working is on, channels appear as they pass a live check, so give it a moment.</p>
+        <button type="button" class="btn primary" onclick="resetPrinceFilters()">Clear filters</button>
       </div>
     </section>
 
-    <!-- FAWA SPORTS SECTION -->
-    <section id="sectionFawa" class="hidden space-y-4">
+    <!-- ==================== MATCHES ==================== -->
+    <section id="sectionFawa" class="hidden">
+      <div id="fawaModeBanner" class="note"></div>
 
-      <!-- Mode Status Banner -->
-      <div id="fawaModeBanner"
-        class="rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <!-- Populated dynamically -->
+      <div id="fawaLoader" class="empty hidden">
+        <h3>Loading matches</h3>
+        <p id="fawaLoaderText">Fetching today's schedule.</p>
       </div>
 
-      <!-- Fawa Loading State -->
-      <div id="fawaLoader" class="hidden py-12 text-center space-y-3">
-        <i class="fa-solid fa-spinner animate-spin text-2xl text-fawa-500"></i>
-        <p id="fawaLoaderText" class="text-xs text-slate-400">Fetching live Fawa Sports schedule...</p>
-      </div>
-
-      <!-- Fawa Error State -->
-      <div id="fawaErrorBox"
-        class="hidden bg-slate-900/80 border border-slate-800 rounded-2xl p-6 max-w-lg mx-auto text-center space-y-3 my-6">
-        <div
-          class="w-11 h-11 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto text-lg">
-          <i class="fa-solid fa-triangle-exclamation"></i>
-        </div>
-        <h3 class="text-sm font-bold text-white">Could Not Load Fawa Schedule</h3>
-        <p id="fawaErrorMsg" class="text-xs text-slate-400"></p>
-        <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
-          <button type="button" onclick="loadFawaSports(true)"
-            class="px-4 py-2 rounded-xl bg-fawa-600 hover:bg-fawa-500 text-white text-xs font-semibold">
-            <i class="fa-solid fa-rotate-right mr-1"></i> Retry
-          </button>
-          <button type="button" onclick="openSettingsModal()"
-            class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">
-            <i class="fa-solid fa-gear mr-1"></i> Connect Fawa API
-          </button>
+      <div id="fawaErrorBox" class="empty hidden">
+        <svg class="ic" style="width:32px;height:32px;color:var(--live)" aria-hidden="true"><use href="#i-alert"/></svg>
+        <h3>Matches did not load</h3>
+        <p id="fawaErrorMsg"></p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
+          <button type="button" class="btn primary" onclick="loadFawaSports(true)">Try again</button>
+          <button type="button" class="btn" onclick="openSettingsModal()">Open settings</button>
         </div>
       </div>
 
-      <!-- Matches Grid (Delegated Clicks) -->
-      <div id="gridFawaMatches" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3"></div>
-
-      <!-- News Grid -->
-      <div id="gridFawaNews" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      <div id="gridFawaMatches" class="fixtures"></div>
+      <div id="gridFawaNews" class="news hidden"></div>
     </section>
   </main>
 
-  <!-- ==================== PLAYER MODAL ==================== -->
-  <div id="playerModal"
-    class="fixed inset-0 z-50 hidden bg-black/90 backdrop-blur-md flex flex-col sm:items-center sm:justify-center sm:p-4">
-    <div
-      class="w-full sm:max-w-4xl dvh-full sm:h-auto sm:max-h-[92dvh] bg-[#0b101d] sm:border sm:border-slate-800 sm:rounded-2xl flex flex-col overflow-hidden shadow-2xl">
+  <div id="toastContainer" class="toasts" role="status" aria-live="polite"></div>
 
-      <!-- Sticky Modal Header -->
-      <div
-        class="px-3.5 py-2.5 bg-slate-950/95 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0 safe-top">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div id="playerHeaderIcon"
-            class="w-8 h-8 rounded-lg bg-brand-500/20 text-brand-400 flex items-center justify-center shrink-0">
-            <i class="fa-solid fa-tv text-xs"></i>
-          </div>
-          <div class="min-w-0">
-            <h2 id="playerTitle" class="text-xs sm:text-sm font-bold text-white truncate">Channel</h2>
-            <p id="playerSubtitle" class="text-[11px] text-slate-400 truncate">Live</p>
-            <div id="playerNowPlaying" class="hidden mt-1 text-[11px] space-y-0.5 max-w-md"></div>
-          </div>
-        </div>
-
-        <div class="flex items-center gap-1.5 shrink-0">
-          <!-- Fawa Embed Toggle -->
-          <button id="btnEmbedToggle" type="button" onclick="toggleFawaEmbedMode()"
-            class="hidden px-2.5 py-1.5 rounded-lg bg-fawa-600/20 hover:bg-fawa-600/30 border border-fawa-500/30 text-fawa-400 text-[11px] font-semibold transition">
-            <i class="fa-solid fa-window-maximize mr-1"></i><span>Embed Player</span>
-          </button>
-
-          <!-- Favorite Toggle (Prince TV) -->
-          <button id="btnModalFav" type="button" onclick="toggleCurrentFavorite()" title="Favorite"
-            class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition">
-            <i class="fa-regular fa-star text-xs"></i>
-          </button>
-
-          <!-- Copy VLC URL -->
-          <button type="button" onclick="copyCurrentStreamUrl()" title="Copy Stream URL for VLC"
-            class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition">
-            <i class="fa-solid fa-copy text-xs"></i>
-          </button>
-
-          <!-- Close -->
-          <button type="button" onclick="closePlayerModal()" title="Close (ESC)"
-            class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-red-600 text-slate-300 hover:text-white flex items-center justify-center transition">
-            <i class="fa-solid fa-xmark text-sm"></i>
-          </button>
-        </div>
+  <!-- ==================== PLAYER ==================== -->
+  <div id="playerModal" class="sheet screen hidden" role="dialog" aria-modal="true" aria-labelledby="playerTitle">
+    <div class="sheet-bar">
+      <button type="button" class="iconbtn" onclick="closePlayerModal()" title="Back to channels" aria-label="Back to channels"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button>
+      <span id="playerHeaderIcon" class="hidden"></span>
+      <div class="sheet-title">
+        <h2 id="playerTitle" class="truncate">Channel</h2>
+        <p id="playerSubtitle" class="truncate">Live</p>
       </div>
+      <button id="btnEmbedToggle" type="button" class="btn small hidden" onclick="toggleFawaEmbedMode()"><svg class="ic sm" aria-hidden="true"><use href="#i-window"/></svg><span>Embed player</span></button>
+      <button id="btnModalFav" type="button" class="iconbtn" onclick="toggleCurrentFavorite()" title="Favourite" aria-label="Favourite"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg></button>
+      <button type="button" class="iconbtn" onclick="copyCurrentStreamUrl()" title="Copy stream address for VLC" aria-label="Copy stream address"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg></button>
+    </div>
 
-      <!-- 16:9 Video / Iframe Stage -->
-      <div class="relative w-full bg-black aspect-video flex items-center justify-center overflow-hidden shrink-0">
-        <video id="videoEl" class="w-full h-full object-contain bg-black" controls playsinline muted></video>
-        <iframe id="iframeEl" class="hidden w-full h-full border-0 bg-black"
-          allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+    <div class="sheet-body">
+      <div class="stage">
+        <video id="videoEl" controls playsinline muted></video>
+        <iframe id="iframeEl" class="hidden" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>
 
-        <!-- Floating Tap to Unmute Button -->
-        <button id="btnUnmute" type="button" onclick="unmuteVideo()"
-          class="hidden absolute top-3 left-3 z-20 px-3 py-1.5 rounded-full bg-black/75 hover:bg-black border border-white/20 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg backdrop-blur-sm transition">
-          <i class="fa-solid fa-volume-xmark text-brand-400"></i>
-          <span>Tap to Unmute</span>
-        </button>
+        <button id="btnUnmute" type="button" class="stage-chip hidden" onclick="unmuteVideo()"><svg class="ic sm" aria-hidden="true"><use href="#i-mute"/></svg><span>Sound off. Tap to unmute</span></button>
 
-        <!-- Centered Tap to Play Fallback (if autoplay rejected) -->
-        <div id="tapToPlayOverlay" class="hidden absolute inset-0 z-20 bg-black/60 flex items-center justify-center">
-          <button type="button" onclick="manualPlayVideo()"
-            class="px-5 py-3 rounded-2xl bg-brand-500 hover:bg-brand-600 text-white font-bold text-sm flex items-center gap-2 shadow-xl active:scale-95 transition">
-            <i class="fa-solid fa-play"></i>
-            <span>Tap to Play</span>
-          </button>
+        <div id="tapToPlayOverlay" class="stage-center hidden">
+          <button type="button" class="btn primary" onclick="manualPlayVideo()"><svg class="ic sm fill" aria-hidden="true"><use href="#i-play"/></svg><span>Play</span></button>
         </div>
 
-        <!-- Loading Spinner Overlay -->
-        <div id="playerLoading"
-          class="hidden absolute inset-0 z-10 bg-slate-950/80 flex flex-col items-center justify-center gap-2.5 px-4 text-center">
-          <div class="w-10 h-10 rounded-full border-2 border-slate-700 border-t-brand-500 animate-spin"></div>
-          <p id="playerLoadingMsg" class="text-xs text-slate-300 font-medium">Loading stream...</p>
+        <div id="playerLoading" class="tuning hidden">
+          <div class="tc-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="tc-mid"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="tc-low"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="tuning-text"><strong id="playerLoadingName">Tuning</strong><span id="playerLoadingMsg">Connecting</span></div>
         </div>
 
-        <!-- Error Diagnostics Overlay -->
-        <div id="playerError"
-          class="hidden absolute inset-0 z-30 bg-slate-950/95 p-4 sm:p-6 flex flex-col items-center justify-center text-center space-y-3 overflow-y-auto">
-          <div
-            class="w-11 h-11 rounded-full bg-red-500/15 border border-red-500/30 text-red-400 flex items-center justify-center text-lg shrink-0">
-            <i class="fa-solid fa-circle-exclamation"></i>
-          </div>
-          <div class="space-y-1 max-w-md">
-            <h3 id="playerErrorTitle" class="text-sm font-bold text-white">Stream Unavailable</h3>
-            <p id="playerErrorDesc" class="text-xs text-slate-400 leading-relaxed"></p>
-          </div>
-          <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
-            <button type="button" onclick="retryCurrentStream()"
-              class="px-3.5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold">
-              <i class="fa-solid fa-rotate-right mr-1"></i> Retry
-            </button>
-            <button id="btnErrNextStream" type="button" onclick="tryNextStreamManual()"
-              class="hidden px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold">
-              <i class="fa-solid fa-forward mr-1"></i> Next Stream
-            </button>
-            <button id="btnErrEmbed" type="button" onclick="toggleFawaEmbedMode(true)"
-              class="hidden px-3.5 py-2 rounded-xl bg-fawa-600 hover:bg-fawa-500 text-white text-xs font-semibold">
-              <i class="fa-solid fa-window-maximize mr-1"></i> Embed Player
-            </button>
-            <button id="btnErrSettings" type="button" onclick="closePlayerModal(); openSettingsModal();"
-              class="hidden px-3.5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold">
-              <i class="fa-solid fa-gear mr-1"></i> Open Settings to Set Token
-            </button>
-            <button type="button" onclick="copyCurrentStreamUrl()"
-              class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">
-              <i class="fa-solid fa-copy mr-1"></i> Copy Stream URL (VLC)
-            </button>
+        <div id="playerError" class="fault hidden">
+          <div class="fault-in">
+            <h3 id="playerErrorTitle">This channel is not playing</h3>
+            <p id="playerErrorDesc"></p>
+            <div class="acts">
+              <button type="button" class="btn primary" onclick="retryCurrentStream()"><svg class="ic sm" aria-hidden="true"><use href="#i-refresh"/></svg>Try again</button>
+              <button id="btnErrNextStream" type="button" class="btn hidden" onclick="tryNextStreamManual()"><svg class="ic sm" aria-hidden="true"><use href="#i-next"/></svg>Next source</button>
+              <button id="btnErrEmbed" type="button" class="btn hidden" onclick="toggleFawaEmbedMode(true)"><svg class="ic sm" aria-hidden="true"><use href="#i-window"/></svg>Embed player</button>
+              <button id="btnErrSettings" type="button" class="btn hidden" onclick="closePlayerModal(); openSettingsModal();"><svg class="ic sm" aria-hidden="true"><use href="#i-sliders"/></svg>Open settings</button>
+              <button type="button" class="btn" onclick="copyCurrentStreamUrl()"><svg class="ic sm" aria-hidden="true"><use href="#i-copy"/></svg>Copy address for VLC</button>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Lower Controls Panel (Scrollable on Mobile) -->
-      <div class="flex-1 overflow-y-auto p-3.5 space-y-3 bg-[#0b101d] safe-bottom">
-        <!-- Real Adaptive Quality Switcher (only shown when stream has 2+ real levels) -->
-        <div id="qualityPillsWrap" class="hidden space-y-1.5">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Quality</span>
-            <span id="qualityActiveHint" class="text-[10px] text-slate-500 font-mono"></span>
-          </div>
-          <div id="qualityPills" class="flex flex-wrap gap-1.5"></div>
+      <div class="panel">
+        <div id="playerNowPlaying" class="hidden"></div>
+
+        <div id="qualityWrap" class="hidden">
+          <h4>Quality</h4>
+          <div id="qualityPills" class="seg" role="radiogroup" aria-label="Quality"></div>
         </div>
 
-        <!-- Stream Selector Pills -->
-        <div id="streamPillsWrap" class="hidden space-y-1.5">
-          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Streams</div>
-          <div id="streamPills" class="flex flex-wrap gap-1.5"></div>
+        <div id="streamPillsWrap" class="hidden">
+          <h4>Sources</h4>
+          <div id="streamPills" class="sources"></div>
         </div>
 
-        <!-- Active Stream Info -->
-        <div
-          class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 bg-slate-900/70 border border-slate-800/80 rounded-xl px-3 py-2">
-          <span id="playerStreamStatus" class="truncate">Ready</span>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <span id="playerQualityBadge"
-              class="hidden px-2 py-0.5 rounded bg-brand-500/20 text-brand-300 font-mono font-semibold text-[10px]"></span>
-            <span id="playerProtocolBadge"
-              class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px]">HLS</span>
-          </div>
+        <div class="readout">
+          <span id="playerStreamStatus">Ready</span>
+          <b id="playerResolution" class="hidden"></b>
+          <b id="playerProtocolBadge"></b>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ==================== SETTINGS MODAL ==================== -->
-  <div id="settingsModal"
-    class="fixed inset-0 z-[60] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-    <div
-      class="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90dvh]">
-      <div class="px-5 py-3.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <i class="fa-solid fa-sliders text-brand-500"></i>
-          <h3 class="text-sm font-bold text-white">API &amp; Player Settings</h3>
-        </div>
-        <button type="button" onclick="closeSettingsModal()" class="text-slate-400 hover:text-white p-1">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
+  <!-- ==================== SETTINGS ==================== -->
+  <div id="settingsModal" class="drawer-wrap hidden" onclick="if (event.target === this) closeSettingsModal()">
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="drawer-head">
+        <h3 id="settingsTitle">Settings</h3>
+        <button type="button" class="iconbtn" onclick="closeSettingsModal()" aria-label="Close settings"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
       </div>
 
-      <div class="p-5 overflow-y-auto space-y-5 text-xs">
-        <p class="text-slate-400 leading-relaxed">
-          Configure Prince TV session tokens (for Azam Sports &amp; DASH ClearKey decryption) and custom API proxies.
-        </p>
+      <div class="drawer-body">
+        <section class="group">
+          <h4>Prince TV account</h4>
+          <p class="sub">A session token unlocks Azam Sports and channels that need DASH decryption.</p>
+          <div class="field">
+            <label for="inputPrinceSessionToken">Session token</label>
+            <input id="inputPrinceSessionToken" type="password" placeholder="Paste the token from princetv.online" autocomplete="off">
+            <span class="help">Find it in your browser's developer tools on princetv.online, under Local Storage, as <code>princeTv:sessionToken</code>.</span>
+          </div>
+          <div class="field">
+            <label for="inputPrinceApiUrl">Prince TV API address (optional)</label>
+            <input id="inputPrinceApiUrl" type="url" placeholder="Leave empty to use this site's own API">
+          </div>
+          <div class="field">
+            <label for="inputPrinceApiKey">API key (optional)</label>
+            <input id="inputPrinceApiKey" type="password" placeholder="x-api-key" autocomplete="off">
+          </div>
+        </section>
 
-        <!-- Prince TV Session Token & Credentials -->
-        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-brand-400"><i class="fa-solid fa-key mr-1.5"></i>Prince TV Session Token</span>
-            <span class="text-[10px] text-emerald-400 font-medium">Unlocks Azam Sports</span>
+        <section class="group">
+          <h4>Matches API</h4>
+          <p class="sub">Optional. Point Matches at your own server instead of loading the schedule in the browser.</p>
+          <div class="field">
+            <label for="inputFawaApiUrl">Server address</label>
+            <input id="inputFawaApiUrl" type="url" placeholder="https://your-server.example.com">
           </div>
-          <div>
-            <label class="block text-[11px] text-slate-300 mb-1">
-              Session Token (<code class="font-mono text-brand-300">princeTv:sessionToken</code>)
-            </label>
-            <input id="inputPrinceSessionToken" type="password" placeholder="Paste session token from princetv.online"
-              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-brand-500">
-            <p class="text-[10px] text-slate-500 mt-1">
-              Found in browser DevTools on princetv.online &gt; Application &gt; Local Storage &gt; <code
-                class="text-slate-400">princeTv:sessionToken</code>.
-            </p>
+          <div class="field">
+            <label for="inputFawaApiKey">API key (optional)</label>
+            <input id="inputFawaApiKey" type="password" placeholder="x-api-key" autocomplete="off">
           </div>
-          <div>
-            <label class="block text-[11px] text-slate-300 mb-1">Prince TV API URL (Optional)</label>
-            <input id="inputPrinceApiUrl" type="url" placeholder="Leave empty for built-in /api endpoint"
-              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-brand-500">
-          </div>
-          <div>
-            <label class="block text-[11px] text-slate-300 mb-1">API Key (Optional)</label>
-            <input id="inputPrinceApiKey" type="password" placeholder="x-api-key"
-              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-brand-500">
-          </div>
-        </div>
+          <div><button type="button" class="btn" onclick="testFawaConnection()">Test connection</button></div>
+        </section>
 
-        <!-- FawaNews API Settings -->
-        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-fawa-400"><i class="fa-solid fa-futbol mr-1.5"></i>FawaNews API
-              (Optional)</span>
-            <span class="text-[10px] text-slate-500">Empty = Direct Fallback</span>
-          </div>
-          <div>
-            <label class="block text-[11px] text-slate-300 mb-1">FawaNews API URL</label>
-            <input id="inputFawaApiUrl" type="url" placeholder="https://your-fawanews-api.onrender.com"
-              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-fawa-500">
-          </div>
-          <div>
-            <label class="block text-[11px] text-slate-300 mb-1">API Key (Optional)</label>
-            <input id="inputFawaApiKey" type="password" placeholder="x-api-key"
-              class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-fawa-500">
-          </div>
-          <button type="button" onclick="testFawaConnection()"
-            class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold transition">
-            <i class="fa-solid fa-plug mr-1"></i> Test Fawa API Connection
-          </button>
-        </div>
-
-        <!-- Reset Local Data -->
-        <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-2">
-          <span class="text-slate-400">Clear saved settings, favorites &amp; recents</span>
-          <button id="btnClearData" type="button" onclick="handleClearData()"
-            class="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 font-semibold transition">
-            Clear Data
-          </button>
+        <div class="danger-zone">
+          <span>Remove saved settings, favourites and history from this device.</span>
+          <button id="btnClearData" type="button" class="btn danger small" onclick="handleClearData()">Clear data</button>
         </div>
       </div>
 
-      <div class="px-5 py-3 bg-slate-950 border-t border-slate-800 flex items-center justify-end gap-2">
-        <button type="button" onclick="closeSettingsModal()"
-          class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">
-          Cancel
-        </button>
-        <button type="button" onclick="saveSettings()"
-          class="px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold shadow-lg shadow-brand-500/20">
-          Save &amp; Reload
-        </button>
+      <div class="drawer-foot">
+        <button type="button" class="btn" onclick="closeSettingsModal()">Cancel</button>
+        <button type="button" class="btn primary" onclick="saveSettings()">Save and reload</button>
       </div>
-    </div>
+    </aside>
   </div>
 
   <!-- ==================== APPLICATION SCRIPTS ==================== -->
-  <script src="js/constants.js?v=4"></script>
-  <script src="js/utils.js?v=4"></script>
-  <script src="js/nowplaying.js?v=4"></script>
-  <script src="js/guide.js?v=4"></script>
-  <script src="js/player.js?v=5"></script>
-  <script src="js/prince.js?v=4"></script>
-  <script src="js/fawa.js?v=4"></script>
-  <script src="js/app.js?v=4"></script>
+  <script src="js/constants.js?v=6"></script>
+  <script src="js/utils.js?v=6"></script>
+  <script src="js/ui.js?v=6"></script>
+  <script src="js/nowplaying.js?v=6"></script>
+  <script src="js/guide.js?v=6"></script>
+  <script src="js/quality.js?v=6"></script>
+  <script src="js/iptvorg.js?v=6"></script>
+  <script src="js/verifier.js?v=6"></script>
+  <script src="js/player.js?v=6"></script>
+  <script src="js/prince.js?v=6"></script>
+  <script src="js/fawa.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
 </body>
 
 </html>

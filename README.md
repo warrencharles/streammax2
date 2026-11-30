@@ -46,6 +46,20 @@ Why many channels used to fail, and what fixed it:
 - Endpoints: `/api/guide?q=<text>&hours=6` (search) and `/api/epg?id=<id>&name=<name>` (now/next), both cached.
 - Only channels that exist in these guides can show programme info. Channels without guide data (many Tanzanian or niche channels) are searchable by name only.
 
+## 🎚 Quality, iptv-org catalog & working-only
+
+- **Real quality switcher:** the player lists only resolutions that really exist in the stream (HLS levels via hls.js, DASH tracks via Shaka), plus **Auto** (adaptive, shows the level it is on). No SD/HD/FHD placeholders. Streams with a single level show no switcher, only the actual picture size (e.g. `1280×720`). Your choice is remembered and re-applied (closest available) on the next channel.
+- **Source labels:** sources read `Source 2 · 1080p · Europe`, using real data from the playlists.
+- **More channels:** `/api/catalog` downloads github.com/iptv-org/iptv (all `streams/*.m3u`) and joins it with the iptv-org database (names, countries, categories, logos). `@SD` / `@HD` feeds of one channel are merged into a single channel with several sources; NSFW and closed channels and non-browser protocols (RTMP, UDP...) are dropped. It is merged with your existing worker catalog (no duplicates). Cached 6 h.
+- **Working only (default ON):** channels appear only after `/api/checkmany` confirms a valid playlist and a downloadable first segment, 12 channels per request. Results are cached in the browser (30 min working / 15 min offline). Toggle with the **Working only** button; the **Offline** chip lists hidden channels. If the checker is unreachable the app shows all channels instead of an empty list.
+
+## 🎨 Design
+
+Concept: a printed TV guide by day, with the screen kept dark. Channels are ruled schedule rows with channel numbers, not a grid of identical cards; the player is a dark sheet with a two-pane layout on wide screens. The memorable moment is the test-card "tuning" screen while a channel connects. Signal-bar glyphs show real resolution (rows, quality switcher, sources) and are the logo mark.
+
+- No Tailwind, no icon font, no CDN styling: one hand-written stylesheet (`css/style.css`) with design tokens, an inline SVG icon sprite, and self-hosted Archivo (variable width axis, SIL OFL, in `fonts/`).
+- Responsive from 360 px, visible keyboard focus, `prefers-reduced-motion` respected, text contrast checked at 4.5:1 or better.
+
 ## 📁 Project Structure
 
 ```
@@ -53,7 +67,9 @@ StreamMax/
 ├── index.html              # Main frontend UI with dual Prince TV & Fawa tabs
 ├── api/
 │   ├── proxy.js            # HTTPS/CORS/Referer stream proxy
-│   ├── check.js            # Stream health probe
+│   ├── catalog.js          # iptv-org catalog aggregator
+│   ├── check.js            # Single stream health probe
+│   ├── checkmany.js        # Batch health probe (12+ channels/request)
 │   ├── epg.js              # Now/next for one channel
 │   ├── guide.js            # Programme search (what's on now)
 │   └── _guide.js           # Shared XMLTV loader + cache

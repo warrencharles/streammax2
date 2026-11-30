@@ -3,8 +3,27 @@
   "framework": null,
   "cleanUrls": true,
   "functions": {
-    "api/proxy.js": { "maxDuration": 30 },
-    "api/check.js": { "maxDuration": 30 }
+    "api/proxy.js": {
+      "maxDuration": 30
+    },
+    "api/check.js": {
+      "maxDuration": 30
+    },
+    "api/catalog.js": {
+      "maxDuration": 60,
+      "memory": 1024
+    },
+    "api/checkmany.js": {
+      "maxDuration": 30
+    },
+    "api/guide.js": {
+      "maxDuration": 60,
+      "memory": 1024
+    },
+    "api/epg.js": {
+      "maxDuration": 60,
+      "memory": 1024
+    }
   },
   "trailingSlash": false,
   "headers": [

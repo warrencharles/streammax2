@@ -14,11 +14,10 @@ function guideNormName(s = '') {
 function guideIdKey(s = '') {
   return String(s).split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '');
 }
+const guideCountryNorm = (c = '') => { c = String(c).toLowerCase(); return c === 'gb' ? 'uk' : c; }; // iptv-org uses UK
 function guideCountryOf(id = '') {
   const m = /\.([a-z]{2})(?:@|$)/i.exec(id);
-  if (!m) return '';
-  const c = m[1].toLowerCase();
-  return c === 'uk' ? 'gb' : c;
+  return m ? guideCountryNorm(m[1]) : '';
 }
 
 let guideIndexKey = -1;
@@ -46,7 +45,7 @@ function mapGuideResultsToCatalog(results) {
     for (const cid of ids) {
       const ch = princeMap.get(cid);
       if (!ch) continue;
-      const chCountry = (ch.country || '').toLowerCase();
+      const chCountry = guideCountryNorm(ch.country);
       if (gCountry && chCountry && gCountry !== chCountry) continue; // same name, different country
       const prev = out.get(cid);
       // keep the best entry per channel: live beats upcoming, then earliest start
@@ -100,17 +99,15 @@ async function runGuideSearch(q) {
 }
 
 function guideClock(ms) {
-  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 
 // Small line shown on each channel card that matches the search.
 function guideCardLine(ch) {
   const m = guideMatches.get(ch.id);
   if (!m) return '';
-  const badge = m.live
-    ? '<span class="px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 text-[9px] font-bold shrink-0">LIVE</span>'
-    : `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[9px] font-bold shrink-0">${guideClock(m.start)}</span>`;
-  return `<div class="flex items-center gap-1.5 text-[10px] text-slate-300 min-w-0">${badge}<span class="truncate">${escapeHtml(m.title)}</span></div>`;
+  const when = m.live ? '<span class="live">LIVE</span>' : `<span class="soon">${guideClock(m.start)}</span>`;
+  return `<div class="row-air">${when}<span class="truncate">${escapeHtml(m.title)}</span></div>`;
 }
 
 function updateGuideBanner() {
@@ -118,14 +115,14 @@ function updateGuideBanner() {
   if (!el) return;
   const q = escapeHtml(guideQuery);
   let html = '';
-  if (guideInfo.state === 'loading') html = `<i class="fa-solid fa-spinner fa-spin mr-1.5"></i>Looking up what's on for “${q}”…`;
+  if (guideInfo.state === 'loading') html = `Looking up what is on for “${q}”.`;
   else if (guideInfo.state === 'ok' && guideInfo.mapped > 0) {
     const live = [...guideMatches.values()].filter((m) => m.live).length;
-    html = `<i class="fa-solid fa-tower-broadcast mr-1.5 text-red-400"></i><b>${guideInfo.mapped}</b> of your channels ${live ? `(<b>${live}</b> live now) ` : ''}show “${q}” now or within 6 hours.`;
+    html = `<b>${guideInfo.mapped}</b> of your channels ${live ? `(${live} live now) ` : ''}show “${q}” now or within 6 hours. They are listed first.`;
   } else if (guideInfo.state === 'ok') {
-    html = `Nothing matching “${q}” is on right now in the guide for your loaded channels${guideInfo.total ? ` (${guideInfo.total} programme${guideInfo.total > 1 ? 's' : ''} found on channels you don't have)` : ''}.`;
-  } else if (guideInfo.state === 'unavailable') html = 'Programme guide is unavailable right now, searching channel names only.';
-  else if (guideInfo.state === 'error') html = 'Could not reach the programme guide, searching channel names only.';
-  el.innerHTML = html;
+    html = `Nothing matching “${q}” is on right now for your channels${guideInfo.total ? `. ${guideInfo.total} listing${guideInfo.total > 1 ? 's' : ''} found on channels you do not have` : ''}.`;
+  } else if (guideInfo.state === 'unavailable') html = 'The programme guide is unavailable, so only channel names are searched.';
+  else if (guideInfo.state === 'error') html = 'The programme guide could not be reached, so only channel names are searched.';
+  el.innerHTML = html ? `<span>${html}</span>` : '';
   el.classList.toggle('hidden', !html);
 }

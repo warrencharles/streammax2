@@ -19,11 +19,15 @@ async function openPrincePlayer(ch) {
     type: 'prince',
     id: ch.id,
     title: ch.name,
-    subtitle: `${ch.countryName || ch.country || 'Global'} • ${(ch.categories || ['General']).join(', ')}`,
+    subtitle: [ch.countryName || ch.country || 'International', ...((ch.categories || []).filter((c) => c && c !== 'general').slice(0, 2).map((c) => c.charAt(0).toUpperCase() + c.slice(1)))].join(', '),
     streams: (ch.streams || []).map((s, i) => ({
       url: s.proxyUrl || s.url,
       rawUrl: s.url,
-      label: s.title || `Stream ${i + 1}`,
+      label: streamLabel(s, i),
+      name: streamName(s, i),
+      feed: s.feed || '',
+      https: /^https:/i.test(s.url || ''),
+      quality: s.quality || 0,
       type: s.type || ch.type || 'hls',
       drm: s.drm || null,
       token: s.token || null,
@@ -139,18 +143,10 @@ function setupPlayerModalChrome() {
   document.getElementById('playerTitle').textContent = ctx.title;
   document.getElementById('playerSubtitle').textContent = ctx.subtitle;
 
-  const icon = document.getElementById('playerHeaderIcon');
-  icon.className = ctx.type === 'fawa'
-    ? 'w-8 h-8 rounded-lg bg-fawa-500/20 text-fawa-400 flex items-center justify-center shrink-0'
-    : 'w-8 h-8 rounded-lg bg-brand-500/20 text-brand-400 flex items-center justify-center shrink-0';
-  icon.innerHTML = ctx.type === 'fawa'
-    ? '<i class="fa-solid fa-futbol text-xs"></i>'
-    : '<i class="fa-solid fa-tv text-xs"></i>';
-
   // Embed button only when Fawa API URL is configured
   const btnEmbed = document.getElementById('btnEmbedToggle');
   btnEmbed.classList.toggle('hidden', !(ctx.type === 'fawa' && settings.fawaApiUrl));
-  btnEmbed.querySelector('span').textContent = 'Embed Player';
+  btnEmbed.querySelector('span').textContent = 'Embed player';
 
   // Favorite button only for Prince TV
   const btnFav = document.getElementById('btnModalFav');
@@ -177,10 +173,11 @@ function renderPlayerStreamPills() {
   ctx.streams.forEach((s, i) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    const active = i === ctx.index;
-    btn.className = `px-3 py-1 rounded-lg text-xs font-semibold transition ${active ? 'bg-brand-500 text-white shadow' : 'bg-slate-800 text-slate-300 hover:text-white'
-      }`;
-    btn.textContent = s.label;
+    btn.className = 'source';
+    if (i === ctx.index) btn.setAttribute('aria-current', 'true');
+    btn.innerHTML = `<span class="no">${i + 1}</span>` +
+      `<span class="nm truncate">${escapeHtml(s.name || s.label)}${s.feed ? `<small>${escapeHtml(s.feed)}</small>` : ''}</span>` +
+      `<span class="meta">${s.quality ? `${qualityBars(s.quality)}<span>${s.quality}p</span>` : ''}${s.https === false ? '<span class="tag http">HTTP</span>' : ''}</span>`;
     btn.onclick = () => {
       ctx.tried = new Set();
       playContextStream(i);
@@ -219,8 +216,8 @@ function removeVideoListeners() {
 function teardownMedia() {
   playSession++; // invalidate every in-flight callback
   clearTimers();
+  clearQualityUi();
   removeVideoListeners();
-  resetQualitySwitcher();
 
   if (hlsInstance) { try { hlsInstance.destroy(); } catch { } hlsInstance = null; }
   if (mpegtsInstance) { try { mpegtsInstance.destroy(); } catch { } mpegtsInstance = null; }
@@ -234,188 +231,6 @@ function teardownMedia() {
   }
   const iframe = document.getElementById('iframeEl');
   if (iframe) iframe.src = 'about:blank';
-}
-
-// ==================== REAL QUALITY SWITCHER (HLS & DASH) ====================
-let qualityState = { mode: null, options: [], selected: 'auto', liveHeight: 0, liveBitrate: 0 };
-
-function formatQualityTier(height, bitrate) {
-  const h = Number(height) || 0;
-  const b = Number(bitrate) || 0;
-  if (h >= 2160) return { tier: '4K', label: `4K (${h}p)`, badge: `4K ${h}p`, order: h };
-  if (h >= 1440) return { tier: '2K', label: `2K (${h}p)`, badge: `2K ${h}p`, order: h };
-  if (h >= 1080) return { tier: 'FHD', label: `FHD (${h}p)`, badge: `FHD ${h}p`, order: h };
-  if (h >= 720) return { tier: 'HD', label: `HD (${h}p)`, badge: `HD ${h}p`, order: h };
-  if (h >= 360) return { tier: 'SD', label: `SD (${h}p)`, badge: `SD ${h}p`, order: h };
-  if (h > 0) return { tier: 'SD', label: `SD (${h}p)`, badge: `${h}p`, order: h };
-  if (b >= 4000000) return { tier: 'FHD', label: `FHD (${(b / 1e6).toFixed(1)}M)`, badge: 'FHD', order: 1080 };
-  if (b >= 1800000) return { tier: 'HD', label: `HD (${(b / 1e6).toFixed(1)}M)`, badge: 'HD', order: 720 };
-  if (b > 0) return { tier: 'SD', label: `SD (${Math.round(b / 1e3)}k)`, badge: 'SD', order: 480 };
-  return null;
-}
-
-function resetQualitySwitcher() {
-  qualityState = { mode: null, options: [], selected: 'auto', liveHeight: 0, liveBitrate: 0 };
-  const wrap = document.getElementById('qualityPillsWrap');
-  const pills = document.getElementById('qualityPills');
-  const badge = document.getElementById('playerQualityBadge');
-  const hint = document.getElementById('qualityActiveHint');
-  if (wrap) wrap.classList.add('hidden');
-  if (pills) pills.innerHTML = '';
-  if (badge) { badge.classList.add('hidden'); badge.textContent = ''; }
-  if (hint) hint.textContent = '';
-}
-
-function updateQualityBadge(height, bitrate) {
-  const info = formatQualityTier(height, bitrate);
-  const badge = document.getElementById('playerQualityBadge');
-  if (badge && info) {
-    badge.textContent = info.badge;
-    badge.classList.remove('hidden');
-  }
-  const hint = document.getElementById('qualityActiveHint');
-  if (hint && info) {
-    hint.textContent = qualityState.selected === 'auto' ? `Auto • ${info.badge}` : info.badge;
-  }
-}
-
-function renderQualityPills() {
-  const wrap = document.getElementById('qualityPillsWrap');
-  const container = document.getElementById('qualityPills');
-  if (!wrap || !container) return;
-  container.innerHTML = '';
-
-  // Only show when stream genuinely provides 2 or more distinct quality levels
-  if (qualityState.options.length < 2) {
-    wrap.classList.add('hidden');
-    return;
-  }
-
-  wrap.classList.remove('hidden');
-
-  const makeBtn = (id, label) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    const active = qualityState.selected === id;
-    btn.className = `px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
-      active
-        ? 'bg-brand-500 text-white shadow'
-        : 'bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700'
-    }`;
-    btn.textContent = label;
-    btn.onclick = () => selectQuality(id);
-    return btn;
-  };
-
-  container.appendChild(makeBtn('auto', 'Auto'));
-  for (const opt of qualityState.options) {
-    container.appendChild(makeBtn(opt.id, opt.label));
-  }
-  updateQualityBadge(qualityState.liveHeight, qualityState.liveBitrate);
-}
-
-function setupHlsQualities(hls) {
-  const levels = hls.levels || [];
-  const byKey = new Map();
-
-  levels.forEach((lvl, idx) => {
-    // Skip audio-only or broken/empty levels
-    if (!lvl.height && !lvl.bitrate) return;
-    if (!lvl.height && lvl.videoCodec === undefined && lvl.bitrate < 200000) return;
-
-    const info = formatQualityTier(lvl.height, lvl.bitrate);
-    if (!info) return;
-
-    // Deduplicate identical resolutions, keeping highest bitrate variant
-    const key = lvl.height ? `h:${lvl.height}` : `b:${Math.round(lvl.bitrate / 250000)}`;
-    const prev = byKey.get(key);
-    if (!prev || (lvl.bitrate || 0) > prev.bitrate) {
-      byKey.set(key, {
-        id: `hls:${idx}`,
-        levelIndex: idx,
-        height: lvl.height || 0,
-        bitrate: lvl.bitrate || 0,
-        label: info.label,
-        order: info.order
-      });
-    }
-  });
-
-  qualityState.mode = 'hls';
-  qualityState.selected = 'auto';
-  qualityState.options = [...byKey.values()].sort((a, b) => a.order - b.order || a.bitrate - b.bitrate);
-  renderQualityPills();
-}
-
-function setupShakaQualities(player) {
-  const tracks = (player.getVariantTracks ? player.getVariantTracks() : []) || [];
-  const byKey = new Map();
-
-  tracks.forEach((t) => {
-    if (!t.height && !t.bandwidth) return;
-    if (!t.height && !t.videoCodec) return;
-
-    const info = formatQualityTier(t.height, t.bandwidth);
-    if (!info) return;
-
-    const key = t.height ? `h:${t.height}` : `b:${Math.round(t.bandwidth / 250000)}`;
-    const prev = byKey.get(key);
-    if (!prev || (t.bandwidth || 0) > prev.bitrate) {
-      byKey.set(key, {
-        id: `shaka:${t.id}`,
-        track: t,
-        height: t.height || 0,
-        bitrate: t.bandwidth || 0,
-        label: info.label,
-        order: info.order
-      });
-    }
-  });
-
-  qualityState.mode = 'shaka';
-  qualityState.selected = 'auto';
-  qualityState.options = [...byKey.values()].sort((a, b) => a.order - b.order || a.bitrate - b.bitrate);
-  const active = tracks.find((t) => t.active);
-  if (active) {
-    qualityState.liveHeight = active.height || 0;
-    qualityState.liveBitrate = active.bandwidth || 0;
-  }
-  renderQualityPills();
-}
-
-function selectQuality(id) {
-  qualityState.selected = id;
-
-  if (qualityState.mode === 'hls' && hlsInstance) {
-    if (id === 'auto') {
-      hlsInstance.currentLevel = -1;
-      showToast('Quality set to Auto', 'info');
-    } else {
-      const opt = qualityState.options.find((o) => o.id === id);
-      if (opt) {
-        hlsInstance.currentLevel = opt.levelIndex;
-        qualityState.liveHeight = opt.height;
-        qualityState.liveBitrate = opt.bitrate;
-        showToast(`Quality switched to ${opt.label}`, 'success');
-      }
-    }
-  } else if (qualityState.mode === 'shaka' && shakaInstance) {
-    if (id === 'auto') {
-      shakaInstance.configure({ abr: { enabled: true } });
-      showToast('Quality set to Auto', 'info');
-    } else {
-      const opt = qualityState.options.find((o) => o.id === id);
-      if (opt && opt.track) {
-        shakaInstance.configure({ abr: { enabled: false } });
-        shakaInstance.selectVariantTrack(opt.track, true);
-        qualityState.liveHeight = opt.height;
-        qualityState.liveBitrate = opt.bitrate;
-        showToast(`Quality switched to ${opt.label}`, 'success');
-      }
-    }
-  }
-
-  renderQualityPills();
 }
 
 function buildProxyUrl(targetUrl, referrer, userAgent) {
@@ -471,14 +286,11 @@ async function playContextStream(index, forceProxy = false) {
   iframe.classList.add('hidden');
   document.getElementById('playerError').classList.add('hidden');
   document.getElementById('tapToPlayOverlay').classList.add('hidden');
-  showPlayerLoading(stream._proxied ? `Connecting via HTTPS proxy (${stream.label})...` : `Connecting to ${stream.label}...`);
+  showPlayerLoading(stream._proxied ? 'Connecting through the HTTPS relay' : `Connecting to ${stream.name || stream.label}`);
 
   const kind = streamKind(stream);
-  document.getElementById('playerStreamStatus').textContent =
-    `Playing ${stream.label} (${index + 1}/${ctx.streams.length})${stream._proxied ? ' • HTTPS Proxy' : ''}`;
-  document.getElementById('playerProtocolBadge').textContent = kind === 'dash'
-    ? (stream._proxied ? 'DASH PROXY' : 'DASH')
-    : (stream._proxied ? 'HTTPS PROXY' : (/^https:\/\//i.test(sourceUrl) ? 'HTTPS' : 'HTTP'));
+  document.getElementById('playerStreamStatus').textContent = `Source ${index + 1} of ${ctx.streams.length}`;
+  document.getElementById('playerProtocolBadge').textContent = (kind === 'dash' ? 'DASH' : (/^https:\/\//i.test(sourceUrl) ? 'HTTPS' : 'HTTP')) + (stream._proxied ? ', via proxy' : '');
 
   video.muted = true;
   video.playsInline = true;
@@ -494,15 +306,8 @@ async function playContextStream(index, forceProxy = false) {
     if (ctx.channel) markChannelHealth(ctx.channel.id, true);
   };
   on('playing', markPlaying);
-  const syncVideoDims = () => {
-    if (!alive()) return;
-    if (video.videoHeight > 0) {
-      qualityState.liveHeight = video.videoHeight;
-      updateQualityBadge(video.videoHeight, qualityState.liveBitrate);
-    }
-  };
-  on('loadedmetadata', syncVideoDims);
-  on('resize', syncVideoDims);
+  on('loadedmetadata', () => { if (alive()) updateResolutionReadout(video); });
+  on('resize', () => { if (alive()) updateResolutionReadout(video); });
   on('timeupdate', () => { if (alive() && stallTimer) { clearTimeout(stallTimer); stallTimer = null; } });
   on('waiting', () => {
     if (!alive() || stallTimer || watchdogTimer) return;
@@ -560,19 +365,9 @@ async function playContextStream(index, forceProxy = false) {
         else fail('dash_error', d.message || `DASH playback error ${d.code || ''}`);
       });
 
-      player.addEventListener('adaptation', () => {
-        if (!alive()) return;
-        const active = (player.getVariantTracks() || []).find((t) => t.active);
-        if (active) {
-          qualityState.liveHeight = active.height || 0;
-          qualityState.liveBitrate = active.bandwidth || 0;
-          updateQualityBadge(qualityState.liveHeight, qualityState.liveBitrate);
-        }
-      });
-
       await player.load(url);
       if (!alive()) return;
-      setupShakaQualities(player);
+      initQualityShaka(player);
       attemptPlay(video);
     } catch (err) {
       fail('dash_load_failed', (err && err.message) || 'Shaka failed to load DASH stream');
@@ -601,20 +396,7 @@ async function playContextStream(index, forceProxy = false) {
         }
       });
       hlsInstance = hls;
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        if (!alive()) return;
-        setupHlsQualities(hls);
-        attemptPlay(video);
-      });
-      hls.on(Hls.Events.LEVEL_SWITCHED, (_ev, data) => {
-        if (!alive()) return;
-        const lvl = hls.levels && hls.levels[data.level];
-        if (lvl) {
-          qualityState.liveHeight = lvl.height || 0;
-          qualityState.liveBitrate = lvl.bitrate || 0;
-          updateQualityBadge(qualityState.liveHeight, qualityState.liveBitrate);
-        }
-      });
+      hls.on(Hls.Events.MANIFEST_PARSED, () => { if (!alive()) return; initQualityHls(hls); attemptPlay(video); });
       hls.on(Hls.Events.FRAG_PARSING_METADATA, (_e, d) => { if (alive()) onStreamMetadata(d.samples); });
       hls.on(Hls.Events.ERROR, (_ev, data) => {
         if (!alive() || !data.fatal) return;
@@ -697,7 +479,7 @@ function handleStreamFailure(reason, detail) {
 
   // 1) same stream through the proxy (skip when drm/token reason: proxy will not help)
   if (stream && !stream._proxied && canProxy && reason !== 'drm_error' && !ctx.tried.has(`${ctx.index}:p`)) {
-    showToast('Direct stream blocked — retrying via HTTPS proxy...', 'info');
+    showToast('Direct stream blocked. Retrying through the HTTPS relay.', 'info');
     playContextStream(ctx.index, true);
     return;
   }
@@ -707,7 +489,7 @@ function handleStreamFailure(reason, detail) {
     const next = (ctx.index + step) % ctx.streams.length;
     if (next === ctx.index) break;
     if (!ctx.tried.has(`${next}:d`) && !ctx.tried.has(`${next}:p`)) {
-      showToast(`Stream ${ctx.index + 1} failed — trying ${ctx.streams[next].label}...`, 'info');
+      showToast(`Source ${ctx.index + 1} failed. Trying source ${next + 1}.`, 'info');
       playContextStream(next);
       return;
     }
@@ -715,15 +497,15 @@ function handleStreamFailure(reason, detail) {
 
   // 3) everything failed
   teardownMedia();
-  let title = 'Stream Playback Failed';
+  let title = 'This channel is not playing';
   let msg = `${detail || 'All available sources for this channel failed.'} (tried ${ctx.streams.length} source${ctx.streams.length > 1 ? 's' : ''}, direct and via proxy)`;
 
   if (ctx.type === 'fawa' && !settings.fawaApiUrl) {
-    title = 'Fawa CDN Requires Backend Proxy';
+    title = 'This match needs a server to play';
     msg = 'FawaNews stream servers block direct browser playback (Referer/Origin/Mixed Content). Connect your fawanews-api URL in Settings or copy the stream URL to play in VLC.';
   } else if (reason === 'drm_error' || /No usable credentials|sessionToken/i.test(detail || '')) {
-    title = 'Session Token Required for Premium Stream';
-    msg = 'This channel (such as Azam Sports) requires a Prince TV session token. Go to Settings and paste your session token from princetv.online.';
+    title = 'This channel needs a session token';
+    msg = 'Channels such as Azam Sports need a Prince TV session token. Open Settings and paste the token from princetv.online.';
   }
   showPlayerError(title, msg);
 }
@@ -757,6 +539,8 @@ function loadFawaEmbed(slug, index) {
 }
 
 function showPlayerLoading(msg) {
+  const nameEl = document.getElementById('playerLoadingName');
+  if (nameEl) nameEl.textContent = (activePlayerContext && activePlayerContext.title) || 'Tuning';
   document.getElementById('playerLoadingMsg').textContent = msg;
   document.getElementById('playerLoading').classList.remove('hidden');
 }

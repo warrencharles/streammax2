@@ -115,27 +115,16 @@ function renderFawaBanner() {
   if (!banner) return;
 
   if (settings.fawaApiUrl) {
-    banner.className = 'rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs';
+    banner.className = 'note ok';
     banner.innerHTML = `
-      <div class="flex items-center gap-2 text-emerald-300">
-        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-        <span class="font-semibold">Fawa API Proxy Mode</span>
-        <span class="text-emerald-400/80 hidden sm:inline">(${escapeHtml(settings.fawaApiUrl)})</span>
-      </div>
-      <a href="${escapeAttr(settings.fawaApiUrl)}/api/v1/playlist.m3u" target="_blank" class="text-emerald-300 hover:text-white underline font-medium">
-        M3U Playlist
-      </a>
+      <span class="grow"><b>Server connected.</b> <span class="truncate">${escapeHtml(settings.fawaApiUrl)}</span></span>
+      <a href="${escapeAttr(settings.fawaApiUrl)}/api/v1/playlist.m3u" target="_blank" rel="noopener">M3U playlist</a>
     `;
   } else {
-    banner.className = 'rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs';
+    banner.className = 'note warn';
     banner.innerHTML = `
-      <div class="flex items-center gap-2 text-amber-300">
-        <i class="fa-solid fa-bolt text-amber-400"></i>
-        <span><strong>Direct Browser Mode</strong> — Schedule loads directly; connect <code class="font-mono">fawanews-api</code> in Settings for proxied playback.</span>
-      </div>
-      <button type="button" onclick="openSettingsModal()" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-semibold shrink-0">
-        Connect API
-      </button>
+      <span class="grow"><b>Browser mode.</b> The schedule loads through public relays and matches may not play. Connect your own server in Settings for reliable playback.</span>
+      <button type="button" class="btn small" onclick="openSettingsModal()">Open settings</button>
     `;
   }
 }
@@ -210,16 +199,8 @@ function setFawaSubTab(sub) {
   const btnM = document.getElementById('btnFawaMatches');
   const btnN = document.getElementById('btnFawaNews');
 
-  if (btnM) {
-    btnM.className = sub === 'matches'
-      ? 'px-3 py-1 rounded-lg font-semibold bg-slate-800 text-white'
-      : 'px-3 py-1 rounded-lg font-semibold text-slate-400 hover:text-white';
-  }
-  if (btnN) {
-    btnN.className = sub === 'news'
-      ? 'px-3 py-1 rounded-lg font-semibold bg-slate-800 text-white'
-      : 'px-3 py-1 rounded-lg font-semibold text-slate-400 hover:text-white';
-  }
+  if (btnM) btnM.setAttribute('aria-pressed', String(sub === 'matches'));
+  if (btnN) btnN.setAttribute('aria-pressed', String(sub === 'news'));
   renderFawaContent();
 }
 
@@ -240,7 +221,7 @@ function renderFawaContent() {
     });
 
     if (!list.length) {
-      gridM.innerHTML = `<div class="col-span-full py-12 text-center text-xs text-slate-500">No matches found.</div>`;
+      gridM.innerHTML = `<div class="empty" style="grid-column:1/-1"><h3>No matches found</h3><p>Try another league or clear the search.</p></div>`;
       return;
     }
 
@@ -248,23 +229,18 @@ function renderFawaContent() {
     for (const m of list) {
       const ko = formatKickoff(m.kickoff, m.time);
       const card = document.createElement('div');
+      card.className = 'fixture';
+      card.setAttribute('role', 'button');
+      card.tabIndex = 0;
       card.setAttribute('data-match-slug', m.slug);
-      card.className = 'group bg-[#111827] hover:bg-slate-800/90 border border-slate-800/80 hover:border-fawa-500/50 rounded-xl p-3.5 flex flex-col justify-between gap-3 cursor-pointer transition active:scale-[0.98]';
 
       card.innerHTML = `
-        <div class="flex items-center justify-between gap-2">
-          <span class="px-2 py-0.5 rounded-md bg-fawa-500/10 border border-fawa-500/20 text-fawa-400 text-[10px] font-bold uppercase truncate">
-            ${escapeHtml(m.league || 'Sports')}
-          </span>
-          ${ko.isLive
-            ? `<span class="px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 text-[10px] font-bold flex items-center gap-1 shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-live"></span>LIVE</span>`
-            : `<span class="text-[11px] text-slate-400 font-mono shrink-0">${escapeHtml(ko.label)}</span>`}
+        <div class="kick${ko.isLive ? ' is-live' : ''}">${ko.isLive ? '<span class="live">LIVE</span>' : escapeHtml(ko.label)}</div>
+        <div>
+          <h3>${escapeHtml(m.title)}</h3>
+          <div class="league">${escapeHtml(m.league || 'Sports')}</div>
         </div>
-        <h3 class="text-xs sm:text-sm font-bold text-slate-100 group-hover:text-fawa-400 leading-snug line-clamp-2">${escapeHtml(m.title)}</h3>
-        <div class="pt-2 border-t border-slate-800/70 flex items-center justify-between text-[11px] text-fawa-400 font-semibold">
-          <span><i class="fa-solid fa-play mr-1.5 text-[10px]"></i>Watch Match</span>
-          <i class="fa-solid fa-chevron-right text-[10px] group-hover:translate-x-0.5 transition-transform"></i>
-        </div>
+        <span class="go">${icon('chevron')}</span>
       `;
       frag.appendChild(card);
     }
@@ -276,17 +252,13 @@ function renderFawaContent() {
 
     const list = fawaNews.filter((n) => !q || n.title.toLowerCase().includes(q));
     if (!list.length) {
-      gridN.innerHTML = `<div class="col-span-full py-12 text-center text-xs text-slate-500">No news headlines found.</div>`;
+      gridN.innerHTML = `<div class="empty" style="grid-column:1/-1"><h3>No headlines found</h3></div>`;
       return;
     }
     gridN.innerHTML = list.map((n) => `
-      <a href="${escapeAttr(n.url)}" target="_blank" rel="noopener"
-        class="bg-[#111827] hover:bg-slate-800/90 border border-slate-800/80 rounded-xl p-4 flex flex-col justify-between gap-3 transition">
-        <div class="space-y-1.5">
-          <span class="text-[10px] font-bold uppercase text-fawa-400">Fawa News</span>
-          <h3 class="text-xs sm:text-sm font-bold text-white leading-snug">${escapeHtml(n.title)}</h3>
-        </div>
-        <span class="text-[11px] text-slate-400 flex items-center gap-1">Open article <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i></span>
+      <a href="${escapeAttr(n.url)}" target="_blank" rel="noopener">
+        <h3>${escapeHtml(n.title)}</h3>
+        <span>Open article ${icon('external', 'sm')}</span>
       </a>
     `).join('');
   }

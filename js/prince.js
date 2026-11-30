@@ -8,6 +8,7 @@ let princeFiltered = [];
 let princeRenderedCount = 0;
 let princeChip = 'all'; // Featured is OFF by default
 let countryNamesMap = new Map();
+let princeBase = [];
 
 function scoreStream(s) {
   const url = s.url || '';
@@ -21,6 +22,8 @@ function scoreStream(s) {
   const labels = Array.isArray(s.labels) ? s.labels : [];
   if (labels.some((l) => /geo-blocked/i.test(l))) score -= 20;
   if (labels.some((l) => /not 24\/7/i.test(l))) score -= 10;
+  // Small preference for higher resolution (never outweighs reliability)
+  if (s.quality) score += Math.min(s.quality, 1080) / 100;
   // Boost major reliable broadcast CDNs
   if (/akamaized\.net|amagi\.tv|fastly\.net|cloudfront\.net|bozztv\.com|nhkworld\.jp|skynewsarabia\.com|antik\.sk|jmp2\.uk/i.test(url)) {
     score += 20;
@@ -32,130 +35,6 @@ function sortStreamsHttpsFirst(streams) {
   return [...streams].sort((a, b) => scoreStream(b) - scoreStream(a));
 }
 
-
-// ==================== CHANNEL HEALTH (verified playability) ====================
-// Catalog entries (iptv-org style) are frequently dead. Every channel shown is probed
-// server-side (/api/check: manifest valid + first segment downloadable) and channels
-// where no stream works are hidden, instead of letting users click into errors.
-const HEALTH_KEY = 'ptv_health_v1';
-const HEALTH_TTL_OK = 30 * 60 * 1000;
-const HEALTH_TTL_DEAD = 15 * 60 * 1000;
-const PROBE_CONCURRENCY = 6;
-let healthCache = {};
-try { healthCache = JSON.parse(localStorage.getItem(HEALTH_KEY) || '{}'); } catch { healthCache = {}; }
-const probeQueue = [];
-const probeQueued = new Set();
-let probeActive = 0;
-let healthPersistTimer = null;
-
-function persistHealth() {
-  if (healthPersistTimer) return;
-  healthPersistTimer = setTimeout(() => {
-    healthPersistTimer = null;
-    const now = Date.now();
-    for (const id of Object.keys(healthCache)) {
-      if (now - healthCache[id].ts > HEALTH_TTL_OK * 4) delete healthCache[id];
-    }
-    try { localStorage.setItem(HEALTH_KEY, JSON.stringify(healthCache)); } catch { }
-  }, 1000);
-}
-
-function cachedHealth(id) {
-  const h = healthCache[id];
-  if (!h) return null;
-  const ttl = h.ok ? HEALTH_TTL_OK : HEALTH_TTL_DEAD;
-  return Date.now() - h.ts < ttl ? h : null;
-}
-
-// Called by the player too, so real playback results keep the catalog honest.
-function markChannelHealth(id, ok) {
-  const ch = princeMap.get(id);
-  if (!ch || ok === false) return; // one failed attempt is not proof; only the full probe hides channels
-  healthCache[id] = { ok: true, ts: Date.now(), streamIdx: healthCache[id] ? healthCache[id].streamIdx : 0 };
-  ch.health = 'ok';
-  persistHealth();
-}
-
-async function probeStream(s) {
-  const raw = s.rawUrl || s.url;
-  if (!raw) return false;
-  const q = `url=${encodeURIComponent(raw)}` +
-    (s.referrer ? `&ref=${encodeURIComponent(s.referrer)}` : '') +
-    (s.userAgent ? `&ua=${encodeURIComponent(s.userAgent)}` : '');
-  try {
-    const res = await fetch(`/api/check?${q}`, { signal: AbortSignal.timeout(25000) });
-    if (!res.ok) return null;            // checker unavailable -> unknown, never hide
-    const data = await res.json();
-    return Boolean(data.ok);
-  } catch {
-    return null;
-  }
-}
-
-async function probeChannel(ch) {
-  const streams = ch.streams.filter((s) => s.url);
-  if (!streams.length) return null;
-  let unknown = false;
-  for (let i = 0; i < Math.min(streams.length, 4); i++) {
-    const r = await probeStream(streams[i]);
-    if (r === true) {
-      // verified stream goes first so the player starts with a known-good source
-      streams[i].verified = true;
-      ch.streams = [streams[i], ...ch.streams.filter((x) => x !== streams[i])];
-      return true;
-    }
-    if (r === null) unknown = true;
-  }
-  return unknown ? null : false;
-}
-
-function applyHealthToUi(ch) {
-  const card = document.querySelector(`[data-channel-id="${CSS.escape(ch.id)}"]`);
-  if (ch.health === 'dead' && princeChip !== 'dead') {
-    if (card) card.remove();
-    updatePrinceStatus();
-  } else if (card) {
-    const dot = card.querySelector('[data-health-dot]');
-    if (dot) dot.className = `w-1.5 h-1.5 rounded-full ${ch.health === 'ok' ? 'bg-emerald-400' : 'bg-slate-600'}`;
-  }
-}
-
-function pumpProbeQueue() {
-  while (probeActive < PROBE_CONCURRENCY && probeQueue.length) {
-    const ch = probeQueue.shift();
-    probeActive++;
-    probeChannel(ch).then((ok) => {
-      if (ok === null) return;
-      ch.health = ok ? 'ok' : 'dead';
-      healthCache[ch.id] = { ok, ts: Date.now() };
-      persistHealth();
-      applyHealthToUi(ch);
-    }).catch(() => { }).finally(() => {
-      probeActive--;
-      probeQueued.delete(ch.id);
-      pumpProbeQueue();
-    });
-  }
-}
-
-function enqueueProbe(ch, priority = false) {
-  if (ch.resolveUrl || window.location.protocol === 'file:') return;
-  const cached = cachedHealth(ch.id);
-  if (cached) { ch.health = cached.ok ? 'ok' : 'dead'; return; }
-  if (probeQueued.has(ch.id)) return;
-  probeQueued.add(ch.id);
-  if (priority) probeQueue.unshift(ch); else probeQueue.push(ch);
-  pumpProbeQueue();
-}
-
-function updatePrinceStatus() {
-  const statusText = document.getElementById('princeStatusText');
-  if (!statusText) return;
-  const dead = princeAllList.filter((c) => c.health === 'dead').length;
-  const shown = princeChip === 'dead' ? princeFiltered.length : princeFiltered.filter((c) => c.health !== 'dead').length;
-  statusText.textContent = `Showing ${shown.toLocaleString()} of ${princeAllList.length.toLocaleString()} channels` +
-    (dead && princeChip !== 'dead' ? ` • ${dead.toLocaleString()} offline hidden` : '');
-}
 
 async function loadPrinceTV() {
   const loader = document.getElementById('princeLoader');
@@ -185,8 +64,8 @@ async function loadPrinceTV() {
           ingestApiChannels(data.channels);
           loadedViaApi = true;
           if (modeBadge) {
-            modeBadge.textContent = 'Prince TV API (DASH Ready)';
-            modeBadge.className = 'px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-medium text-emerald-400';
+            modeBadge.textContent = 'Prince TV API, DASH ready';
+            modeBadge.className = 'mode';
           }
         }
       }
@@ -199,14 +78,23 @@ async function loadPrinceTV() {
   if (!loadedViaApi) {
     try {
       if (modeBadge) {
-        modeBadge.textContent = 'Direct Upstream';
-        modeBadge.className = 'px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-[11px] font-medium text-brand-400';
+        modeBadge.textContent = 'Direct upstream';
+        modeBadge.className = 'mode';
       }
       await loadPrinceFromDirectWorker();
     } catch (err) {
       console.error('Prince TV load error:', err);
-      showToast('Upstream fetch failed — showing curated channels', 'warning');
+      showToast('Could not reach the channel source. Showing curated channels.', 'warning');
     }
+  }
+
+  // Add every channel/source from github.com/iptv-org/iptv (server-side aggregated)
+  try {
+    if (statusText) statusText.textContent = 'Loading iptv-org channels...';
+    const r = await loadIptvOrgCatalog();
+    if (r.added) showToast(`Added ${r.added.toLocaleString()} channels (${r.sources.toLocaleString()} sources) from iptv-org`, 'success');
+  } catch (err) {
+    console.warn('iptv-org catalog unavailable:', err.message);
   }
 
   princeAllList = Array.from(princeMap.values()).sort((a, b) => {
@@ -223,6 +111,7 @@ async function loadPrinceTV() {
   const countBadge = document.getElementById('badgePrinceCount');
   if (countBadge) countBadge.textContent = princeAllList.length;
   populatePrinceSelects();
+  refreshWorkingToggle();
   if (loader) loader.classList.add('hidden');
   applyPrinceFilters();
 }
@@ -283,7 +172,8 @@ async function loadPrinceFromDirectWorker() {
     if (!streamsByChannel.has(s.channel)) streamsByChannel.set(s.channel, []);
     streamsByChannel.get(s.channel).push({
       url: s.url,
-      title: s.quality || (s.url.startsWith('https://') ? 'HTTPS' : 'HTTP'),
+      title: '',
+      quality: parseQuality(s.quality),
       type: s.url.includes('.mpd') ? 'dash' : 'hls',
       referrer: s.referrer || s.http_referrer || '',
       userAgent: s.user_agent || '',
@@ -330,39 +220,30 @@ function populatePrinceSelects() {
   for (const id of ['selectCountry', 'selectCountryMobile']) {
     const el = document.getElementById(id);
     if (!el) continue;
-    el.innerHTML = '<option value="">All Countries</option>';
+    el.innerHTML = '<option value="">All countries</option>';
     for (const [code, name] of sortedCountries) el.add(new Option(name, code));
   }
 
   for (const id of ['selectCategory', 'selectCategoryMobile']) {
     const el = document.getElementById(id);
     if (!el) continue;
-    el.innerHTML = '<option value="">All Categories</option>';
+    el.innerHTML = '<option value="">All categories</option>';
     for (const cat of sortedCategories) {
       el.add(new Option(cat.charAt(0).toUpperCase() + cat.slice(1), cat));
     }
   }
 }
 
-function applyPrinceFilters() {
+function computePrinceLists() {
   const countryEl = document.getElementById('selectCountry');
   const categoryEl = document.getElementById('selectCategory');
   const sortEl = document.getElementById('selectSort');
-  if (!countryEl || !categoryEl || !sortEl) return;
-
-  const country = countryEl.value;
-  const category = categoryEl.value;
-  const sort = sortEl.value;
+  const country = countryEl ? countryEl.value : '';
+  const category = categoryEl ? categoryEl.value : '';
+  const sort = sortEl ? sortEl.value : 'default';
   const q = (searchQuery || '').toLowerCase();
 
-  const filterDot = document.getElementById('mobileFilterDot');
-  if (filterDot) {
-    filterDot.classList.toggle('hidden', !country && !category && sort === 'default');
-  }
-
   let list = princeAllList.filter((ch) => {
-    if (princeChip === 'dead') { if (ch.health !== 'dead') return false; }
-    else if (ch.health === 'dead') return false;
     if (country && ch.country !== country) return false;
     if (category && !(ch.categories || []).some((c) => c.toLowerCase() === category)) return false;
 
@@ -398,6 +279,29 @@ function applyPrinceFilters() {
     list.sort((a, b) => (a.countryName || '').localeCompare(b.countryName || '') || a.name.localeCompare(b.name));
   }
 
+  princeBase = list;                       // filters applied, health not yet (verifier works off this)
+  const visible = list.filter(isChannelVisibleByHealth);
+  return { base: list, list: visible };
+}
+
+function applyPrinceFilters() {
+  const countryEl = document.getElementById('selectCountry');
+  const categoryEl = document.getElementById('selectCategory');
+  const sortEl = document.getElementById('selectSort');
+  if (!countryEl || !categoryEl || !sortEl) return;
+
+  const country = countryEl.value;
+  const category = categoryEl.value;
+  const sort = sortEl.value;
+  const q = (searchQuery || '').toLowerCase();
+
+  const filterDot = document.getElementById('mobileFilterDot');
+  if (filterDot) {
+    filterDot.classList.toggle('hidden', !country && !category && sort === 'default');
+  }
+
+  const { list } = computePrinceLists();
+
   princeFiltered = list;
   princeRenderedCount = 0;
 
@@ -407,9 +311,10 @@ function applyPrinceFilters() {
   if (grid) grid.innerHTML = '';
 
   const emptyBox = document.getElementById('princeEmpty');
-  if (emptyBox) emptyBox.classList.toggle('hidden', list.length > 0);
+  if (emptyBox) emptyBox.classList.toggle('hidden', list.length > 0 || verifyPendingCount() > 0);
 
   if (list.length > 0) renderPrinceChunk(60);
+  startVerifier();
 }
 
 function renderPrinceChunk(size) {
@@ -424,29 +329,26 @@ function renderPrinceChunk(size) {
     const isDash = ch.type === 'dash';
     const hasHttps = ch.streams.some((s) => !s.url || /^https:\/\//i.test(s.proxyUrl || s.url));
     const card = document.createElement('div');
+    card.className = 'row';
+    card.setAttribute('role', 'button');
+    card.tabIndex = 0;
     card.setAttribute('data-channel-id', ch.id);
-    card.className = 'group bg-[#111827] hover:bg-slate-800/90 border border-slate-800/80 hover:border-brand-500/50 rounded-xl p-3 flex flex-col justify-between gap-2.5 cursor-pointer transition active:scale-[0.98] relative overflow-hidden';
+    card.setAttribute('aria-label', `Play ${ch.name}`);
+
+    const q = bestQuality(ch);
+    const cat = (ch.categories || []).find((c) => c && c !== 'general');
+    const protoTag = isDash ? '<span class="tag dash">DASH</span>' : (!hasHttps ? '<span class="tag http">HTTP</span>' : '');
 
     card.innerHTML = `
-      <div class="flex items-start justify-between gap-2">
-        <div class="w-9 h-9 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center overflow-hidden shrink-0">
-          ${ch.logo
-            ? `<img src="${escapeAttr(ch.logo)}" alt="" loading="lazy" class="w-full h-full object-contain p-1" onerror="this.style.display='none';this.nextElementSibling.style.display='block';"><i class="fa-solid fa-tv text-brand-400 text-xs hidden"></i>`
-            : `<i class="fa-solid fa-tv text-brand-400 text-xs"></i>`}
-        </div>
-        <button type="button" data-fav-id="${escapeAttr(ch.id)}" class="p-1.5 -m-1 text-slate-500 hover:text-amber-400 transition" title="Favorite">
-          <i class="${isFav ? 'fa-solid text-amber-400' : 'fa-regular'} fa-star text-xs"></i>
-        </button>
-      </div>
-      <div class="space-y-1 min-w-0">
-        <h3 class="text-xs font-bold text-slate-100 group-hover:text-brand-400 truncate">${escapeHtml(ch.name)}</h3>
-        <div class="flex items-center justify-between gap-1 text-[10px] text-slate-400">
-          <span class="truncate flex items-center gap-1.5"><span data-health-dot class="w-1.5 h-1.5 rounded-full ${ch.health === 'ok' ? 'bg-emerald-400' : 'bg-slate-600'}"></span>${escapeHtml(ch.countryName || ch.country || 'Global')}</span>
-          <span class="px-1.5 py-0.5 rounded font-mono text-[9px] shrink-0 ${isDash ? 'bg-purple-500/20 text-purple-300 font-bold' : hasHttps ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}">
-            ${isDash ? 'DASH' : hasHttps ? 'HTTPS' : 'HTTP'}
-          </span>
-        </div>
+      ${logoTile(ch, ch.health === 'ok')}
+      <div class="row-main">
+        <div class="row-name truncate">${escapeHtml(ch.name)}</div>
+        <div class="row-meta"><span class="truncate">${escapeHtml(ch.countryName || ch.country || 'International')}</span>${cat ? `<span class="truncate">${escapeHtml(cat.charAt(0).toUpperCase() + cat.slice(1))}</span>` : ''}${protoTag}</div>
         ${guideCardLine(ch)}
+      </div>
+      <div class="row-side">
+        ${q ? `<span class="q" title="Up to ${q}p">${qualityBars(q)}<span>${q}p</span></span>` : ''}
+        <button type="button" data-fav-id="${escapeAttr(ch.id)}" class="fav${isFav ? ' on' : ''}" aria-pressed="${isFav}" aria-label="${isFav ? 'Remove from favourites' : 'Add to favourites'}">${icon('star')}</button>
       </div>
     `;
     frag.appendChild(card);
@@ -454,7 +356,7 @@ function renderPrinceChunk(size) {
 
   grid.appendChild(frag);
   princeRenderedCount += slice.length;
-  for (const ch of slice) enqueueProbe(ch);
+  startVerifier();
 }
 
 function setupInfiniteScroll() {
@@ -478,10 +380,10 @@ function setupInfiniteScroll() {
 function toggleFavorite(id) {
   if (favorites.has(id)) {
     favorites.delete(id);
-    showToast('Removed from favorites', 'info');
+    showToast('Removed from favourites', 'info');
   } else {
     favorites.add(id);
-    showToast('Added to favorites', 'success');
+    showToast('Added to favourites', 'success');
   }
   localStorage.setItem('ptv_favorites', JSON.stringify([...favorites]));
   renderChipsBar();
@@ -499,7 +401,8 @@ function updateModalFavIcon() {
   const isFav = activePlayerContext && favorites.has(activePlayerContext.id);
   const btn = document.getElementById('btnModalFav');
   if (btn) {
-    btn.innerHTML = `<i class="${isFav ? 'fa-solid text-amber-400' : 'fa-regular'} fa-star text-xs"></i>`;
+    btn.classList.toggle('on', Boolean(isFav));
+    btn.setAttribute('aria-pressed', String(Boolean(isFav)));
   }
 }
 

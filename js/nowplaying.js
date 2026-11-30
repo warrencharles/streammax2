@@ -6,24 +6,24 @@ let nowPlayingSession = 0;
 let liveMeta = '';
 
 function fmtClock(ms) {
-  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 
 function renderNowPlaying(data) {
   const box = document.getElementById('playerNowPlaying');
   if (!box) return;
   const parts = [];
-  if (liveMeta) parts.push(`<div class="flex items-center gap-1.5 text-emerald-300"><i class="fa-solid fa-music text-[10px]"></i><span class="truncate">${escapeHtml(liveMeta)}</span></div>`);
+  if (liveMeta) parts.push(`<div class="third-meta">Now playing: ${escapeHtml(liveMeta)}</div>`);
   if (data && data.available && data.now) {
     const n = data.now;
     const pct = n.progress != null ? Math.round(n.progress * 100) : null;
-    parts.push(`<div class="text-slate-200 truncate"><span class="px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 text-[9px] font-bold mr-1.5">NOW</span>${escapeHtml(n.title)}` +
-      `<span class="text-slate-500"> ${fmtClock(n.start)}${n.stop ? '–' + fmtClock(n.stop) : ''}</span></div>` +
-      (pct != null ? `<div class="h-0.5 bg-slate-800 rounded mt-1"><div class="h-0.5 bg-brand-500 rounded" style="width:${pct}%"></div></div>` : '') +
-      (n.description ? `<div class="text-[10px] text-slate-500 line-clamp-2 mt-1">${escapeHtml(n.description)}</div>` : ''));
+    parts.push(`<div class="third-item"><div><div class="t">${escapeHtml(n.title)}</div>` +
+      `<div class="w">On now, ${fmtClock(n.start)}${n.stop ? ' to ' + fmtClock(n.stop) : ''}</div>` +
+      (pct != null ? `<div class="third-bar"><i style="width:${pct}%"></i></div>` : '') +
+      (n.description ? `<div class="d">${escapeHtml(n.description)}</div>` : '') + '</div></div>');
   }
   if (data && data.available && data.next) {
-    parts.push(`<div class="text-slate-400 truncate"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[9px] font-bold mr-1.5">NEXT</span>${escapeHtml(data.next.title)} <span class="text-slate-600">${fmtClock(data.next.start)}</span></div>`);
+    parts.push(`<div class="third-item next"><div><div class="t">${escapeHtml(data.next.title)}</div><div class="w">Next, ${fmtClock(data.next.start)}</div></div></div>`);
   }
   box.innerHTML = parts.join('');
   box.classList.toggle('hidden', parts.length === 0);

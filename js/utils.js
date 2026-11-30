@@ -55,7 +55,7 @@ function formatKickoff(iso, rawTime) {
   if (Number.isNaN(d.getTime())) return { label: rawTime || 'Scheduled', isLive: false };
   const diffHrs = (d.getTime() - Date.now()) / 3600_000;
   const isLive = diffHrs <= 0.15 && diffHrs >= -2.5;
-  const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   return { label: timeStr, isLive };
 }
 
@@ -73,21 +73,15 @@ function copyText(text) {
 }
 
 function showToast(msg, type = 'info') {
-  const colors = {
-    success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200',
-    error: 'bg-red-950/95 border-red-500/40 text-red-200',
-    warning: 'bg-amber-950/95 border-amber-500/40 text-amber-200',
-    info: 'bg-slate-900/95 border-slate-700 text-slate-200'
-  };
   const el = document.createElement('div');
-  el.className = `px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-xl pointer-events-auto transition-all duration-200 ${colors[type] || colors.info}`;
+  el.className = `toast ${['success', 'error', 'warning'].includes(type) ? type : ''}`;
   el.textContent = msg;
   const box = document.getElementById('toastContainer');
-  if (box) {
-    box.appendChild(el);
-    setTimeout(() => {
-      el.style.opacity = '0';
-      setTimeout(() => el.remove(), 220);
-    }, 3200);
-  }
+  if (!box) return;
+  while (box.children.length >= 3) box.firstChild.remove();
+  box.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    setTimeout(() => el.remove(), 240);
+  }, 3600);
 }

@@ -11,6 +11,10 @@ document.addEventListener('DOMContentLoaded', () => {
   syncSettingsInputs();
   setupDelegatedClicks();
   setupInfiniteScroll();
+  document.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if ((e.key === 'Enter' || e.key === ' ') && t && t.matches && t.matches('.row, .fixture')) { e.preventDefault(); t.click(); }
+  });
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -94,16 +98,8 @@ function switchTab(tab) {
 
   const tabPrince = document.getElementById('tabBtnPrince');
   const tabFawa = document.getElementById('tabBtnFawa');
-  if (tabPrince) {
-    tabPrince.className = isPrince
-      ? 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-brand-500 text-white shadow'
-      : 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-slate-400 hover:text-white';
-  }
-  if (tabFawa) {
-    tabFawa.className = !isPrince
-      ? 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-fawa-600 text-white shadow'
-      : 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-slate-400 hover:text-white';
-  }
+  if (tabPrince) tabPrince.setAttribute('aria-selected', String(isPrince));
+  if (tabFawa) tabFawa.setAttribute('aria-selected', String(!isPrince));
 
   const secPrince = document.getElementById('sectionPrince');
   const secFawa = document.getElementById('sectionFawa');
@@ -111,18 +107,10 @@ function switchTab(tab) {
   if (secFawa) secFawa.classList.toggle('hidden', isPrince);
 
   const desktopFilters = document.getElementById('princeDesktopFilters');
-  if (desktopFilters) {
-    desktopFilters.classList.toggle('hidden', !isPrince);
-    if (isPrince) desktopFilters.classList.add('sm:flex');
-    else desktopFilters.classList.remove('sm:flex');
-  }
+  if (desktopFilters) desktopFilters.classList.toggle('hidden', !isPrince);
 
   const fawaSub = document.getElementById('fawaSubTabs');
-  if (fawaSub) {
-    fawaSub.classList.toggle('hidden', isPrince);
-    if (!isPrince) fawaSub.classList.add('flex');
-    else fawaSub.classList.remove('flex');
-  }
+  if (fawaSub) fawaSub.classList.toggle('hidden', isPrince);
 
   const btnMobileFilters = document.getElementById('btnMobileFilters');
   if (btnMobileFilters) btnMobileFilters.classList.toggle('hidden', !isPrince);
@@ -130,6 +118,8 @@ function switchTab(tab) {
   const mobileDrawer = document.getElementById('mobileDrawer');
   if (!isPrince && mobileDrawer) mobileDrawer.classList.add('hidden');
 
+  const searchEl = document.getElementById('searchInput');
+  if (searchEl) searchEl.placeholder = isPrince ? 'Search channels or programmes' : 'Search matches or leagues';
   renderChipsBar();
 
   if (!isPrince && !fawaLoaded) {
@@ -138,10 +128,10 @@ function switchTab(tab) {
 }
 
 function refreshActiveTab(force) {
-  const icon = document.getElementById('iconRefresh');
-  if (icon) icon.classList.add('animate-spin');
+  const btn = document.getElementById('btnRefresh');
+  if (btn) btn.classList.add('spin');
   const done = () => {
-    if (icon) setTimeout(() => icon.classList.remove('animate-spin'), 400);
+    if (btn) setTimeout(() => btn.classList.remove('spin'), 400);
   };
   if (activeTab === 'prince') loadPrinceTV().finally(done);
   else loadFawaSports(force).finally(done);
@@ -153,59 +143,34 @@ function renderChipsBar() {
   if (!bar) return;
   bar.innerHTML = '';
 
+  const add = (label, pressed, onClick, viewId) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'view';
+    if (viewId) btn.dataset.view = viewId;
+    btn.setAttribute('aria-pressed', String(pressed));
+    btn.textContent = label;
+    btn.onclick = onClick;
+    bar.appendChild(btn);
+  };
+
   if (activeTab === 'prince') {
     const chips = [
-      { id: 'all', label: 'All', icon: 'fa-tv' },
-      { id: 'https', label: 'HTTPS Ready', icon: 'fa-lock' },
-      { id: 'custom', label: 'Custom', icon: 'fa-bolt' },
-      { id: 'featured', label: 'Featured', icon: 'fa-fire' },
-      { id: 'favorites', label: `Favorites (${favorites.size})`, icon: 'fa-star' },
-      { id: 'recent', label: 'Recent', icon: 'fa-clock-rotate-left' },
-      { id: 'dead', label: 'Offline', icon: 'fa-ban' }
+      { id: 'all', label: 'All' },
+      { id: 'https', label: 'HTTPS' },
+      { id: 'custom', label: 'Curated' },
+      { id: 'featured', label: 'Featured' },
+      { id: 'favorites', label: `Favourites ${favorites.size}` },
+      { id: 'recent', label: 'Recent' },
+      { id: 'dead', label: 'Offline' }
     ];
     for (const c of chips) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      const active = princeChip === c.id;
-      btn.className = `px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 shrink-0 transition ${
-        active ? 'bg-brand-500 text-white shadow' : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'
-      }`;
-      btn.innerHTML = `<i class="fa-solid ${c.icon} text-[10px]"></i><span>${c.label}</span>`;
-      btn.onclick = () => {
-        princeChip = c.id;
-        renderChipsBar();
-        applyPrinceFilters();
-      };
-      bar.appendChild(btn);
+      add(c.label, princeChip === c.id, () => { princeChip = c.id; renderChipsBar(); applyPrinceFilters(); }, c.id);
     }
   } else {
-    const allBtn = document.createElement('button');
-    allBtn.type = 'button';
-    allBtn.className = `px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition ${
-      !fawaActiveLeague ? 'bg-fawa-600 text-white shadow' : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'
-    }`;
-    allBtn.textContent = `All Leagues (${fawaMatches.length})`;
-    allBtn.onclick = () => {
-      fawaActiveLeague = '';
-      renderChipsBar();
-      renderFawaContent();
-    };
-    bar.appendChild(allBtn);
-
+    add(`All leagues ${fawaMatches.length}`, !fawaActiveLeague, () => { fawaActiveLeague = ''; renderChipsBar(); renderFawaContent(); });
     for (const l of fawaLeagues) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      const active = fawaActiveLeague === l.name;
-      btn.className = `px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition ${
-        active ? 'bg-fawa-600 text-white shadow' : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'
-      }`;
-      btn.textContent = `${l.name} (${l.count})`;
-      btn.onclick = () => {
-        fawaActiveLeague = l.name;
-        renderChipsBar();
-        renderFawaContent();
-      };
-      bar.appendChild(btn);
+      add(`${l.name} ${l.count}`, fawaActiveLeague === l.name, () => { fawaActiveLeague = l.name; renderChipsBar(); renderFawaContent(); });
     }
   }
 }
@@ -235,7 +200,7 @@ function openSettingsModal() {
   syncSettingsInputs();
   clearDataConfirmPending = false;
   const btnClear = document.getElementById('btnClearData');
-  if (btnClear) btnClear.textContent = 'Clear Data';
+  if (btnClear) btnClear.textContent = 'Clear data';
   const modal = document.getElementById('settingsModal');
   if (modal) modal.classList.remove('hidden');
 }
@@ -306,7 +271,7 @@ function handleClearData() {
   const btn = document.getElementById('btnClearData');
   if (!clearDataConfirmPending) {
     clearDataConfirmPending = true;
-    if (btn) btn.textContent = 'Click Again to Confirm';
+    if (btn) btn.textContent = 'Press again to confirm';
     return;
   }
   localStorage.clear();

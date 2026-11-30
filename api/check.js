@@ -39,29 +39,25 @@ function firstMediaLine(text, base) {
   return null;
 }
 
-module.exports = async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=900');
-  const { url, ref, ua } = req.query || {};
-  if (!url || !isAllowedUrl(url)) return res.status(400).json({ ok: false, reason: 'bad_url' });
-
+// Probe one stream URL. Returns { ok, reason?, kind? }.
+async function probe(url, ref, ua) {
+  if (!url || !isAllowedUrl(url)) return { ok: false, reason: 'bad_url' };
   const headers = { 'User-Agent': ua || DEFAULT_UA, Accept: '*/*', 'Accept-Encoding': 'identity' };
   if (ref && isAllowedUrl(ref)) {
     headers.Referer = ref;
     try { headers.Origin = new URL(ref).origin; } catch {}
   }
-
   try {
     const m = await get(url, headers, 262144);
-    if (!m.ok) return res.status(200).json({ ok: false, reason: `manifest_http_${m.status}` });
+    if (!m.ok) return { ok: false, reason: `manifest_http_${m.status}` };
     const text = m.buf.toString('utf8').replace(/^\uFEFF/, '');
 
-    if (/<MPD[\s>]/i.test(text)) return res.status(200).json({ ok: true, kind: 'dash' });
+    if (/<MPD[\s>]/i.test(text)) return { ok: true, kind: 'dash' };
 
     if (!text.trimStart().startsWith('#EXTM3U')) {
-      // Raw TS / FLV style endpoint: any bytes at all means it is alive
+      // Raw TS style endpoint: any bytes at all means it is alive
       const isTs = m.buf.length > 188 && m.buf[0] === 0x47;
-      return res.status(200).json(isTs ? { ok: true, kind: 'ts' } : { ok: false, reason: 'not_a_stream' });
+      return isTs ? { ok: true, kind: 'ts' } : { ok: false, reason: 'not_a_stream' };
     }
 
     // Master playlist -> descend into first variant
@@ -69,22 +65,32 @@ module.exports = async function handler(req, res) {
     let playlistUrl = m.url;
     for (let depth = 0; depth < 2 && /#EXT-X-STREAM-INF/.test(playlistText); depth++) {
       const variant = firstMediaLine(playlistText, playlistUrl);
-      if (!variant) return res.status(200).json({ ok: false, reason: 'empty_master' });
+      if (!variant) return { ok: false, reason: 'empty_master' };
       const v = await get(variant, headers, 262144);
-      if (!v.ok) return res.status(200).json({ ok: false, reason: `variant_http_${v.status}` });
+      if (!v.ok) return { ok: false, reason: `variant_http_${v.status}` };
       playlistText = v.buf.toString('utf8');
       playlistUrl = v.url;
-      if (!playlistText.trimStart().startsWith('#EXTM3U')) return res.status(200).json({ ok: false, reason: 'bad_variant' });
+      if (!playlistText.trimStart().startsWith('#EXTM3U')) return { ok: false, reason: 'bad_variant' };
     }
 
     const seg = firstMediaLine(playlistText, playlistUrl);
-    if (!seg) return res.status(200).json({ ok: false, reason: 'no_segments' });
+    if (!seg) return { ok: false, reason: 'no_segments' };
     const s = await get(seg, headers, 4096);
-    if (!s.ok) return res.status(200).json({ ok: false, reason: `segment_http_${s.status}` });
-    if (s.buf.length < 188) return res.status(200).json({ ok: false, reason: 'empty_segment' });
-    if (/text\/html/i.test(s.type)) return res.status(200).json({ ok: false, reason: 'segment_is_html' });
-    return res.status(200).json({ ok: true, kind: 'hls' });
+    if (!s.ok) return { ok: false, reason: `segment_http_${s.status}` };
+    if (s.buf.length < 188) return { ok: false, reason: 'empty_segment' };
+    if (/text\/html/i.test(s.type)) return { ok: false, reason: 'segment_is_html' };
+    return { ok: true, kind: 'hls' };
   } catch (e) {
-    return res.status(200).json({ ok: false, reason: e && e.name === 'AbortError' ? 'timeout' : 'network' });
+    return { ok: false, reason: e && e.name === 'AbortError' ? 'timeout' : 'network' };
   }
+}
+
+module.exports = async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=900');
+  const { url, ref, ua } = req.query || {};
+  if (!url || !isAllowedUrl(url)) return res.status(400).json({ ok: false, reason: 'bad_url' });
+  return res.status(200).json(await probe(url, ref, ua));
 };
+
+module.exports.probe = probe;
